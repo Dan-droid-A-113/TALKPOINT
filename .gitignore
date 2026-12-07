@@ -7,3 +7,4 @@ vosk-model-small-en-us-0.15/
 .gradle/
 local.properties
 *.incomplete
+andstud/
