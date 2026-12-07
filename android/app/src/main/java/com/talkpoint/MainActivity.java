@@ -96,7 +96,7 @@ public class MainActivity extends Activity {
         step(5, "Turn on offline speech",
                 "Optional, but faster and works without internet. In Settings, search “offline speech” or “speech recognition” and download your language.",
                 false, "Open Settings",
-                v -> startActivity(new Intent(Settings.ACTION_SETTINGS)));
+                v -> openSpeechSettings());
 
         add(heading("Options"), 36);
         SharedPreferences prefs = getSharedPreferences(TalkService.PREFS, MODE_PRIVATE);
@@ -256,5 +256,23 @@ public class MainActivity extends Activity {
                 c.drawCircle(cx, cy, getWidth() * 0.07f, p);
             }
         }
+    }
+
+    // Opens the phone's speech/language settings, trying the most specific screen first.
+    private void openSpeechSettings() {
+        String[] actions = {
+                "android.settings.VOICE_INPUT_SETTINGS",
+                Settings.ACTION_LOCALE_SETTINGS,
+                Settings.ACTION_SETTINGS };
+        for (String a : actions) {
+            try {
+                Intent i = new Intent(a);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+                return;
+            } catch (Exception ignored) { }
+        }
+        android.widget.Toast.makeText(this, "Open Settings and search for offline speech",
+                android.widget.Toast.LENGTH_LONG).show();
     }
 }
