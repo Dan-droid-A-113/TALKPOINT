@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="service_summary">Use your phone with your voice</string>
+    <string name="service_description">Talkpoint listens for spoken commands and taps, scrolls and types for you. It reads what is on screen so you can say the name of a button, and it shows numbers or a grid for things without a name. Speech is handled by your phone\'s speech recognizer and is not stored by Talkpoint.</string>
+</resources>
