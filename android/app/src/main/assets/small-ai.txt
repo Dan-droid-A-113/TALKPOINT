@@ -1,0 +1,5 @@
+# Which small AI this version of the app asks for. Written by ai-training/pack_ai.py.
+file=talkpoint-ai-3.cact
+size=63437076
+sha256=c175cd37dbbd747ab5b1d38040da86bf7aa8662337093b1e4ce877fba0d74327
+url=https://github.com/Dan-droid-A-113/talkpoint-updates/releases/download/ai-3/talkpoint-ai-3.cact

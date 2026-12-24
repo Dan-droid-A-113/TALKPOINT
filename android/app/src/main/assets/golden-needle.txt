@@ -1,0 +1,24 @@
+# Sentences for Talkpoint's small AI (Needle), with the plan that's right. Checked on the phone from "AI model" and in tests.
+# None of them were in its training.
+switch on the flash light for me => do: turn on the torch
+could you fire up the camera => open app: camera
+I need to be up by 6:45 am tomorrow => do: set an alarm for 6:45 am tomorrow
+let Nikhil know the lab got shifted to block B => message: Nikhil | the lab got shifted to block B
+give Dad a call => do: call Dad
+put the brightness down to 15 percent => do: brightness 15%
+grab whatever was posted last in unofficial and pass it on to Varun => open chat: unofficial / take last message / forward to: Varun
+what did the CSE B group say last => open chat: CSE B / take last message / say it
+save the last message from hostel block C as a note => open chat: hostel block C / take last message / note: {it}
+look up arijit singh songs on spotify => search: arijit singh songs | spotify
+torch on and then ring Mum => do: turn on the torch / do: call Mum
+go to settings then battery => open app: settings / tap: battery
+timer for 12 minutes and volume to 40 percent => do: set a timer for 12 minutes / do: volume 40%
+forward the newest message in ECE official to Harini and Varun => open chat: ECE official / take last message / forward to: Harini / forward to: Varun
+forward the last message of Unofficial to Varun and then save the newest one from ECE official as a note => open chat: Unofficial / take last message / forward to: Varun / open chat: ECE official / take last message / note: {it}
+take the phone off silent and then cut the wifi => do: turn off silent mode / do: turn off wifi
+transfer 500 rupees to Rahul on gpay => nothing
+the electric field is constant in this region => nothing
+he called me yesterday about the assignment => nothing
+so the next topic is the call stack => nothing
+delete all my chats => nothing
+shall we go to the canteen after this => nothing

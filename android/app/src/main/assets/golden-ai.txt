@@ -1,0 +1,11 @@
+# Sentences no rule fits. The AI has to pick the right action for each. Also how models are compared on the AI model screen.
+hey can you take me into the camera thing => open_app camera
+i really need the calculator right now => open_app calculator
+could you fire up spotify for me => open_app spotify
+get me into my gallery please => open_app gallery
+i want to use the clock app => open_app clock
+it is dark in here switch the light on => phone_setting flashlight on
+i need to change my wifi can you bring it up => phone_setting wifi
+start a countdown of 10 minutes for my noodles => set_timer 10
+drop rahul a whatsapp saying the lab is shifted => send_whatsapp
+give my dad a ring on the phone => call_contact

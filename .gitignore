@@ -8,3 +8,14 @@ vosk-model-small-en-us-0.15/
 local.properties
 *.incomplete
 andstud/
+/archive/
+/_to_delete/
+
+# Only on the laptop, because this repository is public: private notes, tests for real phones with real names, training material
+/android/.idea/
+/android/HANDOFF.md
+/android/docs/
+/android/claude-test/
+/android/ai-training/
+/android/a-run.bat
+/android/install-on-teammate.bat

@@ -1,21 +1,57 @@
-plugins { id 'com.android.application' }
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
 
 android {
     namespace 'com.talkpoint'
     compileSdk 35
     defaultConfig {
-        applicationId 'com.talkpoint'
+        applicationId 'com.talkpoint.voice'
         minSdk 26
         targetSdk 35
-        versionCode 1
-        versionName '0.1'
+        versionCode 32
+        versionName '0.32'
+        // Every phone this is used on is 64-bit ARM; leaving the rest out saves about 100 MB.
+        ndk { abiFilters 'arm64-v8a' }
     }
     buildTypes {
         // Debug-signed so the APK installs straight away without a keystore.
-        release { minifyEnabled false; signingConfig signingConfigs.debug }
+        release {
+            minifyEnabled false         // stripping saved 5 MB but made the AI engine hang
+            signingConfig signingConfigs.debug
+        }
     }
+    lint { checkReleaseBuilds false }
+    packaging {
+        // Only for apps written in C or C++. The voice lock uses libsherpa-onnx-jni.so.
+        // useLegacyPackaging: libcactus.so is a program, not a library, and Android only runs programs that were unpacked
+        // when the app was installed. It also makes the download about 30 MB smaller. libneedle.so is its model file.
+        jniLibs { useLegacyPackaging = true; keepDebugSymbols += ['**/libneedle.so']; excludes += ['**/libsherpa-onnx-c-api.so', '**/libsherpa-onnx-cxx-api.so'] }
+    }
+    androidResources { noCompress 'onnx' }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+kotlin {
+    compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 }
+}
+
+dependencies {
+    // On-device language model runtime (Google LiteRT-LM), for understanding free-form requests.
+    implementation 'com.google.ai.edge.litertlm:litertlm-android:0.14.0'
+    // On-device voice matching for the voice lock (sherpa-onnx 2.0.4, from its GitHub release).
+    implementation files('libs/sherpa-onnx.aar')
+    // The text reader (OCR). This one is part of Google Play services, so it adds little to the app. [feature: text reader]
+    implementation 'com.google.android.gms:play-services-mlkit-text-recognition:19.0.1'
+}
+
+// Code stripping makes the AI engine hang while it loads, so a build with it on stops here.
+afterEvaluate {
+    android.buildTypes.each { t ->
+        if (t.minifyEnabled) throw new GradleException("minifyEnabled is on for '${t.name}'. The AI hangs with it. Set it to false.")
     }
 }

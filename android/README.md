@@ -5,12 +5,22 @@ scrolls and types for you. It reads what is on screen, so you can say the name
 of a button ("tap Send"), and it shows numbers or a grid for things that have no
 name. Built for people who can speak but can't use their hands.
 
+To use it, get the app from the
+[update page](https://github.com/Dan-droid-A-113/talkpoint-updates/releases/latest).
+From then on Talkpoint says when there's a newer version. `FEATURES.md` lists
+every part and its switch.
+
 ## Build the APK
 
-The APK has to be built on your laptop (or by GitHub), because building one
-needs Google's Android SDK.
+Three files are too big for the history or come from somewhere else, so they
+have to be put in place first. Where they're from is in `FEATURES.md`.
 
-**On your laptop (Windows)**
+- `app/libs/sherpa-onnx.aar`:
+  [sherpa-onnx 2.0.4](https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-2.0.4.aar)
+- `app/src/main/assets/speaker.onnx`
+- `app/src/main/jniLibs/arm64-v8a/libcactus.so`
+
+Then, on Windows:
 
 1. Install Android Studio from developer.android.com/studio and open it once,
    so it downloads the Android SDK. Accept the licences it asks about.
@@ -21,11 +31,8 @@ needs Google's Android SDK.
 Alternatively, open this folder in Android Studio and choose
 *Build > Build App Bundle(s) / APK(s) > Build APK(s)*.
 
-**On GitHub**
-
-Push this folder to a GitHub repository. The workflow in
-`.github/workflows/build-apk.yml` builds the APK on every push. Download it
-from the run's *Artifacts* section.
+An app that's built on another computer is signed with another key. Android
+doesn't install it over one from the update page.
 
 ## Install on the phone
 
@@ -35,7 +42,21 @@ from the run's *Artifacts* section.
    - **Allow restricted settings** matters on Android 13 and later. Apps
      installed from a file can't be turned on in Accessibility until you go to
      *App info > ⋮ > Allow restricted settings*.
-3. When the ring at the top of the screen grows as you talk, it is hearing you.
+3. A small glass circle appears at the top in the middle, just under the status
+   bar. Its eye opens wider while you talk: it is hearing you. When it
+   recognises something, the circle opens into a big panel with your words and
+   the answer, and shrinks again afterwards.
+
+| The circle | Talkpoint is |
+|---|---|
+| Clear, the eye is open | awake |
+| A touch of blue | listening |
+| A touch of amber, the eye looks around | thinking |
+| Dim, the eye is closed | asleep. Say `wake up` |
+| Not there | not listening, the microphone is off |
+
+Swipe the panel up to stop what's happening, tap it to put it away, hold it to
+silence everything.
 
 ## Things to say
 
@@ -62,8 +83,11 @@ from the run's *Artifacts* section.
   and later it uses the on-device recognizer when the offline language pack is
   downloaded, so nothing leaves the phone. Otherwise it uses Google's
   recognizer, which may need internet.
-- `Overlay.java`: the see-through layer. Black and white only, low opacity,
-  with a thin dark halo on each white line so it reads on light and dark apps.
+- `Overlay.java`: the see-through layer with numbers, grid and cursor. Black and
+  white only, low opacity, with a thin dark halo on each white line so it reads
+  on light and dark apps.
+- `Island.java`: the glass circle at the top and the panel it opens into.
+- `Locked.java`: while the phone is locked, only harmless commands work.
 
 ## Known limits (test these first)
 

@@ -1,0 +1,531 @@
+# Sentences and what each must be understood as. Checked before every build (Golden.java).
+# A line with + leans on the line before it.
+text arjun I'll be late => MESSAGE who=arjun text=I'll be late
+Text Arjun I'll be late. => MESSAGE who=Arjun text=I'll be late
+message dad I'm on my way => MESSAGE who=dad text=I'm on my way
+whatsapp sunita happy birthday => MESSAGE who=sunita text=Happy birthday
+message sunita rao are you free => MESSAGE who=sunita rao text=Are you free
+send a message to priya saying where are you => MESSAGE who=priya text=Where are you
+send priya a message saying where are you => MESSAGE who=priya text=Where are you
+tell dad I reached home => MESSAGE who=dad text=I reached home
+tell dad that I reached home => MESSAGE who=dad text=I reached home
+tell dad on whatsapp that I reached home => MESSAGE who=dad text=I reached home
+tell mum to call me => MESSAGE who=mum text=Call me
+say happy birthday to arjun => MESSAGE who=arjun text=Happy birthday
+send I'll be late to arjun => MESSAGE who=arjun text=I'll be late
+can you please text arjun I'm outside => MESSAGE who=arjun text=I'm outside
+open whatsapp and message dad I'm late => MESSAGE who=dad text=I'm late
+text arjun on whatsapp I'll be late => MESSAGE who=arjun text=I'll be late
+message dad my battery is low => MESSAGE who=dad text=My battery is low
+message dad I'll eat then go home => MESSAGE who=dad text=I'll eat then go home
+message dad call me later => MESSAGE who=dad text=Call me later
+text arjun search on youtube for corridor crew => MESSAGE who=arjun text=Search on youtube for corridor crew
+papa ko bolo ki main late hoon => MESSAGE who=papa text=Main late hoon
+arjun ko message karo ki main aa raha hoon => MESSAGE who=arjun text=Main aa raha hoon
+sms arjun I'll be late => SMS who=arjun text=I'll be late
+send an sms to dad I'm late => SMS who=dad text=I'm late
+text dad by sms I'm late => SMS who=dad text=I'm late
+text dad I'm late by sms => SMS who=dad text=I'm late
+text arjun the sms never came => MESSAGE who=arjun text=The sms never came
+text arjun => CHAT who=arjun
+message dad => CHAT who=dad
+open dad on whatsapp => CHAT who=dad
+open dad in whatsapp => CHAT who=dad
+open dad's chat => CHAT who=dad
+open whatsapp and search dad => CHAT who=dad
+open whatsapp search dad => CHAT who=dad
+open whatsapp and open dad => CHAT who=dad
+search dad on whatsapp => CHAT who=dad
+search for dad on whatsapp and open his chat => CHAT who=dad
+search on whatsapp dad => CHAT who=dad
+open college friends on whatsapp => CHAT who=college friends
+chat with priya => CHAT who=priya
+show me dad's messages => CHAT who=dad
+dad ko message karo => CHAT who=dad
+whatsapp pe dad kholo => CHAT who=dad
+call arjun => CALL who=arjun app=phone
+call dad on whatsapp => CALL who=dad app=whatsapp
+whatsapp call arjun => CALL who=arjun app=whatsapp
+video call mum => CALL who=mum app=video
+video call mum on whatsapp => CALL who=mum app=video
+give dad a call => CALL who=dad app=phone
+make a video call to mum => CALL who=mum app=video
+papa ko call karo => CALL who=papa app=phone
+call 98765 43210 => CALL who=9876543210 app=phone
+call it a day => null
+call me later => null
+search on youtube corridor crew => SEARCH text=corridor crew app=youtube
+search corridor crew on youtube => SEARCH text=corridor crew app=youtube
+search youtube for corridor crew => SEARCH text=corridor crew app=youtube
+search for corridor crew on youtube => SEARCH text=corridor crew app=youtube
+search in you tube corridor crew => SEARCH text=corridor crew app=youtube
+open youtube and search corridor crew => SEARCH text=corridor crew app=youtube
+open youtube and search for corridor crew => SEARCH text=corridor crew app=youtube
+youtube search corridor crew => SEARCH text=corridor crew app=youtube
+youtube pe corridor crew search karo => SEARCH text=corridor crew app=youtube
+find ramen on swiggy => SEARCH text=ramen app=swiggy
+search amazon for wireless earbuds => SEARCH text=wireless earbuds app=amazon
+order biryani on swiggy => SEARCH text=biryani app=swiggy
+search play store for chess => SEARCH text=chess app=play store
+search settings for battery => SEARCH text=battery app=settings
+search for best phones 2026 => SEARCH text=best phones 2026
+search wireless earbuds => SEARCH text=wireless earbuds
+google how to tie a tie => SEARCH text=how to tie a tie app=google
+google developers => null
+what's the weather today => SEARCH text=weather today app=google
+weather in Mumbai => SEARCH text=weather in Mumbai app=google
+play corridor crew on youtube => PLAY text=corridor crew app=youtube
+play arijit singh on spotify => PLAY text=arijit singh app=spotify
+open youtube and play lofi beats => PLAY text=lofi beats app=youtube
+play shape of you => PLAY text=shape of you app=youtube
+youtube pe kesariya chalao => PLAY text=kesariya app=youtube
+play with me => null
+play subway surfers => null
+play music => MEDIA app=play
+pause => MEDIA app=pause
+pause the music => MEDIA app=pause
+stop the music => MEDIA app=pause
+next song => MEDIA app=next
+skip this song => MEDIA app=next
+previous song => MEDIA app=previous
+navigate to connaught place => NAVIGATE text=connaught place app=d
+take me to the airport => NAVIGATE text=the airport app=d
+directions to MG Road => NAVIGATE text=MG Road app=d
+navigate home => NAVIGATE text=home app=d
+take me to settings => null
+take me to the home screen => null
+take me home => null
+find the nearest petrol pump => NEARBY text=petrol pump
+restaurants near me => NEARBY text=restaurants
+find coffee shops nearby => NEARBY text=coffee shops
+book an uber to the airport => RIDE text=the airport app=uber
+book a cab to MG Road => RIDE text=MG Road app=uber
+volume 50 percent => VOLUME n=50
+set volume to 30% => VOLUME n=30
+volume 5 => VOLUME n=50
+full volume => VOLUME n=100
+mute => VOLUME n=0
+turn it up => VOLUME app=up
+volume up => null
+vibrate mode => RINGER app=vibrate
+put my phone on vibrate => RINGER app=vibrate
+what time is it => INFO app=time
+what's the date today => INFO app=date
+how much battery do i have left => INFO app=battery
+what's 25 times 4 => INFO text=100 app=sum
+calculate 15 percent of 200 => INFO text=30 app=sum
+what is 10 plus 5 times 2 => INFO text=20 app=sum
+what is 7 divided by 2 => INFO text=3.5 app=sum
+what is love => null
+remind me to call mom at 6 pm => REMIND text=call mom at=18:00
+remind me at 7:30 am to take medicine => REMIND text=take medicine at=7:30
+remind me in 10 minutes to check the rice => REMIND text=check the rice n=10
+remind me to check the rice in 2 hours => REMIND text=check the rice n=120
+remind me to pay rent tomorrow at 9 am => REMIND text=pay rent app=tomorrow at=9:00
+take a photo => PHOTO app=photo
+take a selfie => PHOTO app=selfie
+click a picture => PHOTO app=photo
+record a video => PHOTO app=video
+close all apps => CLOSE_APPS
+clear all notifications => CLEAR_NOTIFICATIONS
+read the screen => READ app=screen
+read my notifications => READ app=notifications
+read this to me => READ app=screen
+turn on wifi => SWITCH app=wifi on=true
+turn off the bluetooth => SWITCH app=bluetooth on=false
+bluetooth on karo => SWITCH app=bluetooth on=true
+type hello there and send => TYPE_SEND text=Hello there
+reply I'm coming => TYPE_SEND text=I'm coming
+type hello there => null
+open wikipedia.org => SITE text=wikipedia.org
+go to bbc dot com => SITE text=bbc.com
+open settings then scroll down then go back => STEPS steps=[open settings, scroll down, go back]
+open youtube and take screenshot => STEPS steps=[open youtube, take screenshot]
+turn on the torch then go home => STEPS steps=[turn on the torch, go home]
+open camera and then take a photo => STEPS steps=[open camera, take a photo]
+good night => STEPS steps=[torch off, go home]
+when I say study time open youtube and search lofi beats then volume 30 => TEACH text=study time steps=[open youtube, search lofi beats, volume 30]
+when i say good morning turn off the torch then what's the weather today => TEACH text=good morning steps=[turn off the torch, what's the weather today]
+forget shortcut good night => FORGET text=good night
+my shortcuts => LIST
+do that again => AGAIN
+he will open the shop => null
+i will message you later => null
+that's what she said => null
+samsung de open tomorrow => null
+pay 500 rupees to rahul => null
+delete all my photos => null
+turn the tv on => null
+tell me about it => null
+tell him i'm late => null
+we should play cricket tomorrow => null
+i was searching for my keys => null
+like => null
+the message was from dad => null
+when i say something you never listen => null
+find it => null
+then he said let's go => null
+open settings => null
+open youtube => null
+go to settings => null
+scroll down => null
+show numbers => null
+set an alarm for 7 am => null
+is there anything near me => null
+text => null
+send it to dad => null
+send this photo to dad => null
+take my word for it => null
+read => null
+call the shop and ask => null
+increase volume by 1% => VOLUME text=1 app=up
+increase the volume by 5% => VOLUME text=5 app=up
+increase volume by one percent => VOLUME text=1 app=up
+increase the volume by five percent => VOLUME text=5 app=up
+increase my volume by 5 => VOLUME text=5 app=up
+can you increase the volume by 15 percent please => VOLUME text=15 app=up
+decrease volume by 10% => VOLUME text=10 app=down
+reduce the volume by twenty percent => VOLUME text=20 app=down
+lower the volume by 5 => VOLUME text=5 app=down
+turn up the volume by 5% => VOLUME text=5 app=up
+turn the volume down by 3 percent => VOLUME text=3 app=down
+turn it up by 5% => VOLUME text=5 app=up
+turn it down 10 percent => VOLUME text=10 app=down
+volume up by 5 => VOLUME text=5 app=up
+volume up 5 percent => VOLUME text=5 app=up
+volume down by 1% => VOLUME text=1 app=down
+raise the volume by 2 steps => VOLUME text=2 app=up steps
+make it 10 percent louder => VOLUME text=10 app=up
+5 percent louder => VOLUME text=5 app=up
+turn it up a little => VOLUME text=5 app=up
+increase the volume a bit => VOLUME text=5 app=up
+increase the volume a little bit => VOLUME text=5 app=up
+turn the volume down a lot => VOLUME text=25 app=down
+make it a bit louder => VOLUME text=5 app=up
+a little louder => VOLUME text=5 app=up
+volume 5 percent badhao => VOLUME text=5 app=up
+awaaz 10 percent kam karo => VOLUME text=10 app=down
+increase the volume to 40 percent => VOLUME n=40
+reduce volume to 10% => VOLUME n=10
+turn the volume down to 5 percent => VOLUME n=5
+increase the volume => VOLUME app=up
+increase volume => VOLUME app=up
+volume 1 percent => VOLUME n=1
+volume down => null
+increase the price by 5 percent => null
+sales went down by 10 percent => null
+turn it in by 5 => null
+the volume of a cube is 5 => null
+make it 5 => null
+cut it by 5 => VOLUME text=5 app=down
+at 5 pm text dad I'm leaving college => LATER who=dad text=I'm leaving college at=17:00
+text dad at 5 pm that I'm leaving => LATER who=dad text=I'm leaving at=17:00
+in 10 minutes text arjun come down => LATER who=arjun text=Come down n=10
+in half an hour message mum I'm on my way => LATER who=mum text=I'm on my way n=30
+schedule a message to dad at 6:30 pm saying happy birthday => LATER who=dad text=Happy birthday at=18:30
+tomorrow at 9 text dad hi => null
+text dad I'll come at 5 pm => MESSAGE who=dad text=I'll come at 5 pm
+text dad dinner at 8 => MESSAGE who=dad text=Dinner at 8
+cancel my scheduled messages => LATER_CLEAR
+undo => UNDO
+undo that => UNDO
+what did you do => HISTORY
+show my history => HISTORY
+what did i miss => READ app=notifications
+class mode => CLASS n=60
+class mode for 2 hours => CLASS n=120
+i'm in class until 2 pm => CLASS at=14:00
+class mode till 2:30 => CLASS at=2:30
+pause for 45 minutes => CLASS n=45
+pause for half an hour => CLASS n=30
+i have class on weekdays from 9 am to 4 pm => CLASS text=23456 app=weekly at=9:00 to=16:00
+class from 9 to 12 on monday and wednesday => CLASS text=24 app=weekly at=9:00 to=12:00
+my classes are from 9 to 4 every day => CLASS text=1234567 app=weekly at=9:00 to=16:00
+class on friday from 2 to 4 => CLASS text=6 app=weekly at=14:00 to=16:00
+clear my timetable => CLASS app=clear
+class mode off => CLASS app=off
+class is over => CLASS app=off
+read dad's last message => LAST_MESSAGE who=dad
+read the last message from arjun => LAST_MESSAGE who=arjun
+what did mum say => LAST_MESSAGE who=mum
+what did he say => null
+any messages from dad => LAST_MESSAGE who=dad
+note that the assignment is due friday => NOTE text=The assignment is due friday
+take a note buy a new charger => NOTE text=Buy a new charger
+remember that my locker is 214 => NOTE text=My locker is 214
+remember when we went there => null
+read my notes => NOTES
+delete the last note => NOTES app=last
+add milk to my shopping list => LIST_ADD text=milk app=shopping
+add milk and eggs to my list => LIST_ADD text=milk and eggs app=shopping
+put lab record on my to do list => LIST_ADD text=lab record app=to do
+what's on my shopping list => LIST_READ app=shopping
+read my to do list => LIST_READ app=to do
+remove milk from my shopping list => LIST_REMOVE text=milk app=shopping
+clear my shopping list => LIST_CLEAR app=shopping
+brightness 50 percent => BRIGHTNESS n=50
+increase brightness by 5% => BRIGHTNESS text=5 app=up
+decrease the screen brightness by 10 percent => BRIGHTNESS text=10 app=down
+brightness up by 1% => BRIGHTNESS text=1 app=up
+make the screen brighter => BRIGHTNESS app=up
+make it a bit dimmer => BRIGHTNESS text=5 app=down
+full brightness => BRIGHTNESS n=100
+he is a bright student => null
+stop listening => null
+increase alarm volume by 5% => VOLUME who=alarm text=5 app=up
+increase the alarm volume by 5 percent => VOLUME who=alarm text=5 app=up
+set the alarm volume to 80% => VOLUME who=alarm n=80
+alarm volume 80 percent => VOLUME who=alarm n=80
+set the volume of the alarm to 30% => VOLUME who=alarm n=30
+make the alarm louder => VOLUME who=alarm app=up
+alarm volume up => VOLUME who=alarm app=up
+mute notifications => VOLUME who=notification n=0
+notification volume 40% => VOLUME who=notification n=40
+decrease notification volume by 1% => VOLUME who=notification text=1 app=down
+turn down the notification volume by 10 percent => VOLUME who=notification text=10 app=down
+increase ringtone volume by 5% => VOLUME who=ringtone text=5 app=up
+ringtone volume to 50% => VOLUME who=ringtone n=50
+ring volume down by 5% => VOLUME who=ringtone text=5 app=down
+ring tone volume full => VOLUME who=ringtone n=100
+make the ringtone a bit quieter => VOLUME who=ringtone text=5 app=down
+increase call volume by 10% => VOLUME who=call text=10 app=up
+turn up the call volume => VOLUME who=call app=up
+media volume 30% => VOLUME who=media n=30
+increase system volume by 5% => VOLUME who=media text=5 app=up
+set all volumes to 50% => VOLUME who=all n=50
+mute everything => VOLUME who=all n=0
+increase all volumes by 5% => VOLUME who=all text=5 app=up
+what's my volume => INFO app=volume
+what are my volumes => INFO app=volume
+increase volume by 5% => VOLUME text=5 app=up
+call mum => CALL who=mum app=phone
+ring mode => RINGER app=ring
+silent mode => RINGER app=silent
+put my phone on silent => RINGER app=silent
+turn off silent mode => RINGER app=ring
+take my phone off silent => RINGER app=ring
+he was silent => null
+undo the last 3 things => UNDO n=3
+undo the last two changes => UNDO n=2
+undo twice => UNDO n=2
+undo 4 times => UNDO n=4
+undo everything => UNDO n=10
+undo the last change => UNDO
+undo my shoelaces => null
+i have class on tuesday from 14:20 to 14:21 => CLASS text=3 app=weekly at=14:20 to=14:21
+i have class on tuesday from 09:05 to 09:06 => CLASS text=3 app=weekly at=9:05 to=9:06
+i have class on tuesday from 17:59 to 18:00 => CLASS text=3 app=weekly at=17:59 to=18:00
+in 1 minute text arjun testing => LATER who=arjun text=Testing n=1
+brightness 30% and start a 20-minute timer => STEPS steps=[brightness 30%, start a 20-minute timer]
+turn off the torch and go home => STEPS steps=[turn off the torch, go home]
+open settings and scroll down => STEPS steps=[open settings, scroll down]
+open youtube and volume 20% => STEPS steps=[open youtube, volume 20%]
+volume 50, brightness 30% and open youtube => STEPS steps=[volume 50, brightness 30%, open youtube]
+play tum hi ho and volume 50% => STEPS steps=[play tum hi ho, volume 50%]
+search for tom and jerry and open spotify => STEPS steps=[search for tom and jerry, open spotify]
+search for tom and jerry on youtube => SEARCH text=tom and jerry app=youtube
+search how to cut and paste => SEARCH text=how to cut and paste
+google push and pull => SEARCH text=push and pull app=google
+search how to find and call people => SEARCH text=how to find and call people
+search for cats and send it => SEARCH text=cats and send it
+play rock and roll => PLAY text=rock and roll app=youtube
+play salt and pepper on spotify => PLAY text=salt and pepper app=spotify
+add milk and eggs to my list and open youtube => STEPS steps=[add milk and eggs to my list, open youtube]
+open youtube and text arjun I'm late and tired => STEPS steps=[open youtube, text arjun I'm late and tired]
+text arjun I'm late and open youtube => MESSAGE who=arjun text=I'm late and open youtube
+call arjun and open whatsapp => STEPS steps=[call arjun, open whatsapp]
+turn on the torch and set an alarm for 6 am => STEPS steps=[turn on the torch, set an alarm for 6 am]
+mute and lock phone => STEPS steps=[mute, lock phone]
+open youtube and play lofi beats and volume 30% => STEPS steps=[open youtube and play lofi beats, volume 30%]
+note check the wiring and call dad => NOTE text=Check the wiring and call dad
+brightness 40% then open youtube and volume 20 => STEPS steps=[brightness 40%, open youtube, volume 20]
+what time is it and what's my battery => STEPS steps=[what time is it, what's my battery]
+silent mode and brightness 10% => STEPS steps=[silent mode, brightness 10%]
+don't send that => NOTHING
+don't call arjun => NOTHING
+do not text dad => NOTHING
+don't open whatsapp => NOTHING
+don't turn on the torch => NOTHING
+don't set an alarm for 6 am => NOTHING
+do not disturb on => null
+don't forget to call mum at 6 pm => REMIND text=call mum at=18:00
+don't forget the assignment is due friday => NOTE text=The assignment is due friday
+ignore what i said => NOTHING
+ignore that => NOTHING
+never mind => null
+forget it => NOTHING
+scratch that => NOTHING
+that wasn't for you => NOTHING
+i was joking => NOTHING
+i'm not talking to you => NOTHING
+text arjun i'll be late no wait cancel that => NOTHING
+text dad don't wait for me => MESSAGE who=dad text=Don't wait for me
+text dad never mind => MESSAGE who=dad text=Never mind
+set brightness to 40 no wait don't do that => NOTHING
+don't => NOTHING
+don't stop the music => NOTHING
+no don't open it => NOTHING
+panic => PANIC
+panic mute => PANIC
+silence everything => PANIC
+exam mode => CLASS app=exam n=180
+exam mode for 2 hours => CLASS app=exam n=120
+exam mode till 1 pm => CLASS app=exam at=13:00
+i have an exam until 12:30 => CLASS app=exam at=12:30
+i have an exam on monday => null
+i'm writing a test for half an hour => CLASS app=exam n=30
+rewind 30 seconds => SEEK app=back n=30
+rewind => SEEK app=back n=10
+rewind a bit => SEEK app=back n=10
+go back 10 seconds => SEEK app=back n=10
+fast forward two minutes => SEEK app=ahead n=120
+skip 30 seconds => SEEK app=ahead n=30
+skip ahead half a minute => SEEK app=ahead n=30
+skip => MEDIA app=next
+30 seconds back => SEEK app=back n=30
+go back => null
+rewind the video by 15 seconds => SEEK app=back n=15
+always ask before messaging meera => IMPORTANT who=meera on=true
+ask me twice before calling dad => IMPORTANT who=dad on=true
+mark sunita as important => IMPORTANT who=sunita on=true
+stop asking before messaging meera => IMPORTANT who=meera on=false
+dad is not important => IMPORTANT who=dad on=false
+this is important => null
+turn off the camera feature => FEATURE text=camera on=false
+enable the calls feature => FEATURE text=calls on=true
+turn off the light switch => FEATURE text=light on=false
+that was wrong => WRONG
+that's not what i said => WRONG
+open controls => CONTROLS
+make a backup => CONTROLS app=backup
+try a sentence => CONTROLS app=try
+dim by 15% => BRIGHTNESS text=15 app=down
+brighter 20% => BRIGHTNESS text=20 app=up
+quieter by 10% => VOLUME text=10 app=down
+brighten the screen by 20 percent => BRIGHTNESS text=20 app=up
+um brightness 40% => BRIGHTNESS n=40
+the weather is nice and we should go home => null
+he said open the door and call me => null
+i told him to turn off the light and go home => null
+remind me to call home and buy milk at 6 pm => REMIND text=call home and buy milk at=18:00
+open camera and take a photo => STEPS steps=[open camera, take a photo]
+open camera and take a photo and send it => null
+lock phone and don't call dad => null
+wake me up at 6 and turn off the torch => STEPS steps=[wake me up at 6, turn off the torch]
+don't message rahul => NOTHING
+don't play anything => NOTHING
+please don't => NOTHING
+you don't have to call him => NOTHING
+no need to text dad => NOTHING
+i don't want you to open it => NOTHING
+stop trying to call mum => NOTHING
+don't let me forget to submit the lab at 5 pm => REMIND text=submit the lab at=17:00
+don't do that => NOTHING
+disregard that => NOTHING
+not talking to you => NOTHING
+just kidding => NOTHING
+forget what i said => NOTHING
+call dad no wait cancel => NOTHING
+play something on youtube actually never mind => NOTHING
+note that i don't like it => NOTE text=I don't like it
+type don't do it => null
+search on youtube don't stop believing => SEARCH text=don't stop believing app=youtube
+play don't stop me now => PLAY text=don't stop me app=youtube
+message rahul don't call me => MESSAGE who=rahul text=Don't call me
+add don't panic book to my list => LIST_ADD text=don't panic book app=shopping
+is this important => null
+the exam is important => null
+he is important => null
+volume 30% and brightness 40% => STEPS steps=[volume 30%, brightness 40%]
+turn on bluetooth and open spotify => STEPS steps=[turn on bluetooth, open spotify]
+pause and lock phone => STEPS steps=[pause, lock phone]
+turn off wifi and turn on the torch => STEPS steps=[turn off wifi, turn on the torch]
+read my notes and go home => STEPS steps=[read my notes, go home]
+start a 5 minute timer and open youtube => STEPS steps=[start a 5 minute timer, open youtube]
+increase volume by 5% and brightness by 10% => STEPS steps=[increase volume by 5%, increase brightness by 10%]
+text dad I'll be late then volume 0 => MESSAGE who=dad text=I'll be late then volume 0
+remind me to drink water at 6 pm and open youtube => STEPS steps=[remind me to drink water at 6 pm, open youtube]
+open spotify and play kesariya and brightness 20% => STEPS steps=[open spotify and play kesariya, brightness 20%]
+take a photo and go home => STEPS steps=[take a photo, go home]
+search for bread and butter recipe => SEARCH text=bread and butter recipe
+search for black and white photos on google => SEARCH text=black and white photos app=google
+navigate to marina beach and pause => STEPS steps=[navigate to marina beach, pause]
+salt and pepper => null
+you and me => null
+turn off wifi and bluetooth => STEPS steps=[turn off wifi, turn off bluetooth]
+turn on the torch and bluetooth => STEPS steps=[turn on the torch, turn on bluetooth]
+increase volume by 5% and ringtone by 10% => STEPS steps=[increase volume by 5%, increase ringtone volume by 10%]
+set brightness to 40% and volume to 20% => STEPS steps=[set brightness to 40%, volume to 20%]
+call mum and alarm => CALL who=mum and alarm app=phone
+kidding => NOTHING
+# Follow-ups
+tell him I'm late => null
++ make it 40% => null
++ a bit less => null
+read arjun's last message => LAST_MESSAGE who=arjun
++ reply on my way => MESSAGE who=arjun text=On my way
++ tell him I'm bringing the kit => MESSAGE who=arjun text=I'm bringing the kit
++ tell him that dinner is ready => MESSAGE who=arjun text=Dinner is ready
++ call him back => CALL who=arjun app=phone
++ call him on whatsapp => CALL who=arjun app=whatsapp
++ video call her => CALL who=arjun app=video
++ send him hi => MESSAGE who=arjun text=Hi
++ say good night to him => MESSAGE who=arjun text=Good night
++ what did he say => LAST_MESSAGE who=arjun
++ open his chat => CHAT who=arjun
++ remind me to call him at 6 pm => REMIND text=call arjun at=18:00
++ usko call karo => CALL who=arjun app=phone
++ usko bolo main aa raha hoon => MESSAGE who=arjun text=Main aa raha hoon
++ text him => CHAT who=arjun
+brightness 60 => BRIGHTNESS n=60
++ a bit less => BRIGHTNESS text=5 app=down
++ make it 40 => BRIGHTNESS n=40
++ no 30 percent => BRIGHTNESS n=30
++ more => BRIGHTNESS text=10 app=up
++ a lot brighter => BRIGHTNESS text=25 app=up
++ make it a bit brighter => BRIGHTNESS text=5 app=up
++ too bright => BRIGHTNESS text=10 app=down
++ a bit lower => BRIGHTNESS text=5 app=down
++ volume 50 => VOLUME n=50
++ a bit lower => VOLUME text=5 app=down
++ too loud => VOLUME text=10 app=down
++ make it 20% => VOLUME n=20
++ alarm volume 80% => VOLUME who=alarm n=80
++ make it 60 => VOLUME who=alarm n=60
++ too loud => VOLUME who=alarm text=10 app=down
++ louder => VOLUME app=up
++ make it full => VOLUME n=100
+too dark => BRIGHTNESS text=10 app=up
++ too loud => VOLUME text=10 app=down
++ it's too bright => BRIGHTNESS text=10 app=down
++ add milk to my shopping list => LIST_ADD text=milk app=shopping
++ add bread too => LIST_ADD text=bread app=shopping
++ add eggs and butter => LIST_ADD text=eggs and butter app=shopping
++ remove bread => LIST_REMOVE text=bread app=shopping
++ read it back => LIST_READ app=shopping
++ remove that => null
++ add a note that i left => NOTE text=I left
++ add rahul as a contact => null
+open ai model => CONTROLS app=model
+change ai model => CONTROLS app=model
+choose model => CONTROLS app=model
+change the model => CONTROLS app=model
+look for new models => CONTROLS app=model
+ai models => CONTROLS app=model
+model => null
+use another model => CONTROLS app=model
+show me 3d models => null
+open model town => null
+look up arijit singh => SEARCH text=arijit singh app=web
+can you look up virat kohli => SEARCH text=virat kohli app=web
+look up how to tie a tie => SEARCH text=how to tie a tie app=web
+look up corridor crew on youtube => SEARCH text=corridor crew app=youtube
+search up virat kohli => SEARCH text=virat kohli app=web
+find me a biryani recipe => SEARCH text=a biryani recipe app=web
+hunt for lofi beats on youtube => SEARCH text=lofi beats app=youtube
+show me running shoes on amazon => SEARCH text=running shoes app=amazon
+search the web for solar panels => SEARCH text=solar panels app=web
+look up at the sky => null
+look up from your books => null
+find the value of x => null
+look for the maximum value in the table => null
