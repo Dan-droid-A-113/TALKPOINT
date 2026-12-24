@@ -51,6 +51,9 @@ final class Overlay extends View {
     java.util.function.Consumer<Boolean> showing;
     private boolean wordsOn;
     private Island island;               // [feature: glass island]
+    private String recording = "";       // [feature: record action] "Recording · 3", with a red mark in the ring's place. Held for a moment, that ends the recording
+
+    void recording(String s) { recording = s; if (island != null) island.recording(s); invalidate(); }
 
     private final float dp;
     private final Paint halo = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -396,12 +399,13 @@ final class Overlay extends View {
     private void drawEar(Canvas c) {
         long age = SystemClock.uptimeMillis() - statusAt;
         // Microphone off: nothing is drawn, except the message that says so.
-        if (ear == Ear.OFF && (status.isEmpty() || age >= statusFor)) return;
-        boolean fresh = !status.isEmpty() && age < statusFor, showText = fresh || typing, warn = warning && fresh;
+        boolean rec = !recording.isEmpty();
+        if (ear == Ear.OFF && !rec && (status.isEmpty() || age >= statusFor)) return;
+        boolean fresh = !status.isEmpty() && age < statusFor, showText = fresh || typing || rec, warn = warning && fresh;
         float cy = 40 * dp + lift * 0.6f, d = 30 * dp;
         text.setTextSize(14 * dp);
         text.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-        String s = showText ? ellipsize(fresh ? status : "Typing", getWidth() - 96 * dp) : "";
+        String s = showText ? ellipsize(fresh ? status : rec ? recording : "Typing", getWidth() - 96 * dp) : "";
         float textW = showText ? text.measureText(s) + 18 * dp : 0;
         float w = d + textW;
         float left = (getWidth() - w) / 2f;
@@ -411,14 +415,15 @@ final class Overlay extends View {
         c.drawRoundRect(rf, d / 2, d / 2, fill);
 
         float rx = left + d / 2;
+        if (rec) mark(c, rx, cy, 9 * dp, 1, fill);
         int ink = warn ? 0xFF000000 : 0xE6FFFFFF;
         line.setColor(ear == Ear.SLEEPING ? 0x59FFFFFF : ink);
         line.setStrokeWidth(1.75f * dp);
         float base = 5 * dp;
         float rr = ear == Ear.LISTENING ? base + level * 6 * dp : base;
-        c.drawCircle(rx, cy, rr, line);
-        if (ear == Ear.OFF) c.drawLine(rx - base, cy + base, rx + base, cy - base, line);       // crossed out
-        if (ear == Ear.WORKING) {
+        if (!rec) c.drawCircle(rx, cy, rr, line);
+        if (ear == Ear.OFF && !rec) c.drawLine(rx - base, cy + base, rx + base, cy - base, line);       // crossed out
+        if (ear == Ear.WORKING && !rec) {
             fill.setColor(ink);
             c.drawCircle(rx, cy, base - 1.5f * dp, fill);
         }
@@ -431,6 +436,16 @@ final class Overlay extends View {
             text.setColor(0xF2FFFFFF);
         }
         if (!speed.isEmpty() && SystemClock.uptimeMillis() - speedAt < 6000) haloText(c, speed, getWidth() / 2f, cy + d / 2 + 11 * dp, 11 * dp, false);
+    }
+
+    /** "Recording": a red disc with a white square. [feature: record action] */
+    static void mark(Canvas c, float x, float y, float r, float seen, Paint p) {
+        p.setShader(null);
+        p.setColor(Math.round(255 * seen) << 24 | 0xFF3B30);
+        c.drawCircle(x, y, r, p);
+        p.setColor(Math.round(245 * seen) << 24 | 0xFFFFFF);
+        float q = r * 0.38f;
+        c.drawRoundRect(x - q, y - q, x + q, y + q, r * 0.12f, r * 0.12f, p);
     }
 
     private String ellipsize(String s, float max) {

@@ -90,4 +90,7 @@ final class RingTouch extends View {
             default: return true;
         }
     }
+
+    /** Above everything again that was added since. [feature: record action] */
+    void raise() { try { wm.removeViewImmediate(this); wm.addView(this, lp); } catch (RuntimeException e) { Log.i(TalkService.TAG, "touch: " + e); } }
 }

@@ -18,9 +18,11 @@ final class OneShot {
 
     enum Kind {
         MESSAGE, SMS, CHAT, CALL, SEARCH, PLAY, NAVIGATE, NEARBY, RIDE, MEDIA, VOLUME, RINGER, INFO,
+        ASSISTANT,                                                                            // [feature: digital assistant]
         REMIND, PHOTO, SITE, CLOSE_APPS, CLEAR_NOTIFICATIONS, SWITCH, TYPE_SEND, READ, STEPS, TEACH, FORGET, LIST, AGAIN,
         CLASS, UNDO, HISTORY, LATER, LATER_CLEAR, NOTE, NOTES, LIST_ADD, LIST_REMOVE, LIST_READ, LIST_CLEAR, BRIGHTNESS, LAST_MESSAGE,
-        SEEK, PANIC, IMPORTANT, FEATURE, WRONG, CONTROLS, NOTHING
+        SEEK, PANIC, IMPORTANT, FEATURE, WRONG, CONTROLS, NOTHING,
+        RECORD, RECORD_STOP, REPLAY, RECORDINGS, RECORD_FORGET, RECORD_NAME, CLOSE_APP        // [feature: record action]
     }
 
     /** What the phone knows: its contacts, apps, saved shortcuts and simple commands. */
@@ -29,6 +31,10 @@ final class OneShot {
         String app(String name);         // the installed app with this name, or null
         boolean command(String s);       // a simple command on its own, like "go back"
         List<String> shortcut(String s); // steps the person taught for exactly these words, or null
+        // [feature: record action]
+        default boolean recording() { return false; }                       // what the person does is being recorded right now
+        default boolean called() { return false; }                          // it was said with "Talkpoint" in front
+        default String recorded(String name, boolean sure) { return null; } // the recording that's meant, or null. name null: any at all
     }
 
     final Kind kind;
@@ -185,8 +191,9 @@ final class OneShot {
         Matcher m;
 
         if (outer) {
-            OneShot o = shortcuts(s1, t, w);
+            OneShot o = RecordSay.parse(s1, t, w);                      // [feature: record action]
             if (o != null) return o;
+            if ((o = shortcuts(s1, t, w)) != null) return o;
             if ((o = nothing(s1, t, w)) != null) return o;
         }
         OneShot o = later(s1, w);
@@ -206,7 +213,8 @@ final class OneShot {
         if ((o = small(t, s1)) != null) return o;
         if (outer && (o = steps(s1, w)) != null) return o;
         if ((o = places(plain, t, w)) != null) return o;
-        return search(plain, t, w);
+        if ((o = search(plain, t, w)) != null || !outer) return o;
+        return RecordSay.named(t, w);                                   // [feature: record action]
     }
 
     private static final Pattern TEXT_HEARD = p("^(?:next|tex|tax|taxed|taxi|texts|test|takes|techs|tech|nexts|txt|tags|types|desk) (.+)$");
@@ -400,6 +408,8 @@ final class OneShot {
 
         if (is(t, "panic|panic (mute|mode|button|now)|(emergency|instant) (mute|silence)|(silence|shush|quiet) everything( now)?|kill (all )?(the )?sounds?")) return new OneShot(Kind.PANIC);
         if (is(t, "(that|it|this) (was|is) (wrong|not right|not what i (said|asked|meant|wanted))|that's (wrong|not right|not what i (said|asked|meant|wanted))|you (got|heard|did) (that|it|me) wrong|not what i (said|asked|meant|wanted)|wrong (command|action|thing)|(report|save) that mistake|galat( hai)?")) return new OneShot(Kind.WRONG);
+        // [feature: digital assistant]
+        if (is(t, "(set|make|use|choose|select|pick) (talkpoint|talk point|yourself|this)( app)? (as )?(the |my |a )?(phone's |default )*(digital |voice )?assistant( app)?|(open |change |choose |set |show )?(the |my )?(default )?digital assistant( app)?( settings?)?|(open |change |choose |set |show )?(the |my )?default assistant( app)?( settings?)?")) return new OneShot(Kind.ASSISTANT);
         if ((m = p("^(?:open |show |go to )?(?:the |my |talkpoint )?(controls?|control screen|controls page|speed|microphone log|mic log|missed sentences|sentence tester|features?|switches|status)$").matcher(t)).matches() && !t.equals("speed") && !t.equals("status")
                 || is(t, "(open|show|change|choose|pick|select|switch) (the |my |your )?(ai )?models?( screen| settings| list)?|(the |my )?ai models?( screen| settings| list)?|(use|try) (another|a different) (ai )?model|(find|look for|scan for|search for) (ai |new |ai )models|(try|test) (a )?sentences?|(make|save|create|take) (a |my )?backup|back up (talkpoint|my (talkpoint|data|settings))|restore (a |my |the )?backup")) {
             o = new OneShot(Kind.CONTROLS);
@@ -1005,6 +1015,7 @@ final class OneShot {
     /** The sentence has clearly only begun ("text Gokul", "search on YouTube"), so wait for the rest. */
     static boolean unfinished(String raw, World w) {
         String t = Fuzzy.normalize(POLITE.matcher(raw.trim()).replaceFirst(""));
+        if (RecordSay.unfinished(t)) return true;                        // [feature: record action]
         if (is(t, "(send|write) .*\\b(saying|that|to)|(search|find|play|look up|look for|navigate|directions|remind me|order|book|google|text|message|msg|sms|whatsapp|tell|call|reply|type)( .*)?\\b(for|on|in|to|at|saying|that|from|a|an|the|my|and|then)")) return true;
         if (is(t, "(increase|decrease|reduce|raise|lower|turn|volume|make|set|put|bring) .*\\b(by|to|the|my)")) return true;      // "increase volume by…"
         if (is(t, "search|find|look up|look for|find me|hunt for|play|navigate|remind me|text|message|msg|sms|whatsapp|tell|call|reply|video call|google|order|book")) return true;
@@ -1046,6 +1057,8 @@ final class OneShot {
             case IMPORTANT: return 900;
             case SEARCH: case PLAY: case NAVIGATE: case NEARBY: case RIDE: return 800;
             case CHAT: case CALL: return o.who.matches(".*\\d.*") || w.person(o.who) >= 0.9 ? 650 : 1100;      // half a name so far, perhaps
+            case RECORD_STOP: return o.app.isEmpty() && o.text.isEmpty() ? 1100 : 900;       // [feature: record action] "stop recording… and call it the usual"
+            case RECORD: case RECORD_NAME: case REPLAY: return 900;
             case VOLUME: return raw.trim().matches("(?i).*(%|percent|mute|unmute|full|max|maximum)$") || o.n < 0 && o.text.isEmpty() ? 450 : 800;
             default: return 450;                 // "pause", "take a photo", "what time is it"
         }

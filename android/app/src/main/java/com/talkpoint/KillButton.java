@@ -60,6 +60,9 @@ final class KillButton extends View {
 
     void remove() { removeCallbacks(hold); try { wm.removeView(this); } catch (RuntimeException ignored) {} }
 
+    /** Above everything again that was added since. [feature: record action] */
+    void raise() { try { wm.removeViewImmediate(this); wm.addView(this, lp); } catch (RuntimeException e) { Log.i(TalkService.TAG, "kill button: " + e); } }
+
     /** Its middle on the screen, for tests. */
     String where() { int[] at = new int[2]; getLocationOnScreen(at); return (at[0] + getWidth() / 2) + " " + (at[1] + getHeight() / 2); }
 

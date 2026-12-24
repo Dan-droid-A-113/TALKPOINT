@@ -529,3 +529,19 @@ look up at the sky => null
 look up from your books => null
 find the value of x => null
 look for the maximum value in the table => null
+record action => RECORD
+start recording => null
+record mode => RECORD
+record action called order dinner => RECORD text=order dinner
+record a video of this => null
+stop recording => null
+show my recordings => RECORDINGS
+commit the usual => null
+close whatsapp => CLOSE_APP app=whatsapp
+close this app => CLOSE_APP app=this
+close the door => null
+set talkpoint as the default digital assistant => ASSISTANT
+make talkpoint my default assistant => ASSISTANT
+digital assistant settings => ASSISTANT
+change the default digital assistant app => ASSISTANT
+open google assistant => null

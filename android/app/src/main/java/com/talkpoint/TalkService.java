@@ -211,6 +211,7 @@ public class TalkService extends AccessibilityService {
     /** Forgets everything under way: waiting steps, lists, countdowns and answers from the AI. */
     private void dropFlows() {
         ultra.stop("stopped");                      // [feature: ultra mode]
+        actions.stopReplay("");                     // [feature: record action]
         flowGeneration++;
         listGeneration++;
         flows = 0;
@@ -220,6 +221,16 @@ public class TalkService extends AccessibilityService {
         pending = null;
         asker.close();
         main.removeCallbacks(tick);
+    }
+
+    /** A recording that a computer put into Talkpoint's own folder. It's shown with everything it would do, and only kept after a yes on the phone. [feature: record action] */
+    private void recordingFile(String file) {
+        File f = new File(getExternalFilesDir(null), "recordings/" + new File(file).getName());
+        try {
+            Recording r = RecordMode.fromFile(f);
+            if (TestRun.active(this)) { RecordMode.put(this, r); Log.i(TAG, "REC added, " + r.steps.size() + " steps"); return; }
+            startActivity(new Intent(this, RecordingsActivity.class).putExtra("file", f.getName()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (java.io.IOException | IllegalArgumentException e) { Log.i(TAG, "REC not added: " + e.getMessage()); }
     }
 
     private String modelBeforeTest;
@@ -248,6 +259,8 @@ public class TalkService extends AccessibilityService {
         }
         if (notesBeforeTest().contains(COPIED)) { copyNotes(notesBeforeTest(), pages()); notesBeforeTest().edit().clear().apply(); }
         writer.clearTestCopies();
+        actions.close();
+        RecordMode.forgetTests(this);
         Contacts.forgetTests(this);
         dropFlows();               // anything half done belongs to the test: it must not finish for real
         if (savedUndo != null) { undoStack = savedUndo; savedUndo = null; }
@@ -317,6 +330,8 @@ public class TalkService extends AccessibilityService {
                 return;
             }
             if ("com.talkpoint.EARTEST".equals(in.getAction()) && TestRun.active(TalkService.this)) { earTest(new File(getExternalFilesDir(null), "ear/" + new File(String.valueOf(in.getStringExtra("file"))).getName())); return; }
+            // [feature: record action]
+            if ("com.talkpoint.REC".equals(in.getAction())) { if (in.hasExtra("add")) recordingFile(in.getStringExtra("add")); else if (TestRun.active(TalkService.this)) Log.i(TAG, "REC " + actions.test(in.getStringExtra("where"), in.getStringExtra("steps"))); return; }
             if ("com.talkpoint.TREE".equals(in.getAction()) && TestRun.active(TalkService.this)) { tree(); return; }
             if ("com.talkpoint.NAP".equals(in.getAction()) && TestRun.active(TalkService.this)) { if (needle != null) needle.stop("for a test"); return; }       // [feature: Needle]
             if ("com.talkpoint.PICTURE".equals(in.getAction()) && TestRun.active(TalkService.this)) { startActivity(new Intent(TalkService.this, PictureActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK)); return; }
@@ -593,6 +608,158 @@ public class TalkService extends AccessibilityService {
         } else if (!want && killButton != null) { killButton.remove(); killButton = null; }
     }
 
+    // [feature: record action] ---------------------------------------------------------------
+
+    final RecordMode actions = new RecordMode(this, main, new RecordMode.Host() {
+        @Override public void say(String words) { overlay.say(words); }
+        @Override public void turn() { overlay.turn(); }
+        @Override public boolean launch(String app, boolean fresh) { return startApp(app, fresh); }
+        @Override public String appOf(String label) {
+            if (SystemClock.uptimeMillis() - appsLoadedAt > 60_000 || apps.isEmpty()) loadApps();
+            String l = Spot.plain(label, true);
+            for (Map.Entry<String, ComponentName> e : apps.entrySet()) {
+                String n = Spot.plain(e.getKey(), true);
+                if (!n.isEmpty() && (l.equals(n) || l.matches(Pattern.quote(n) + "(?: app)?(?: (?:has |with )?\\d+ .{0,40}| .{0,30}notifications?)"))) return e.getValue().getPackageName();
+            }
+            return null;
+        }
+        @Override public String called(String app) {
+            try { return app.isEmpty() ? "" : getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(app, 0)).toString(); }
+            catch (PackageManager.NameNotFoundException e) { return ""; }
+        }
+        @Override public void through(long ms, Runnable gesture) { TalkService.this.through(ms, gesture); }
+        @Override public void command(String said) { inList = true; try { handle(java.util.Collections.singletonList(said)); } finally { inList = false; } }
+        @Override public boolean idle() { if (ultra.busy()) return false; return flows <= 0 && pending == null && !asker.open() && !listRunning && !thinking && brainWaiting == null; }
+        @Override public void raise() { if (touch != null) touch.raise(); if (killButton != null) killButton.raise(); }
+        @Override public void ask(String title, String detail, String yes, Runnable go, Runnable no, String saidNo) { asker.confirm(title, detail, yes, go, no, saidNo); }
+        @Override public boolean busyCalling() { return inCall(); }
+        @Override public OneShot.World world() { return world; }
+        @Override public boolean plain(String said) { String t = clean(said); return isCommand(t) || SCROLL_END.matcher(t).matches(); }
+        @Override public boolean typing(String said) { return writer.typing() || TYPE.matcher(clean(said)).matches(); }
+        @Override public Rect mark() {
+            if (overlay.words()) return new Rect();
+            Rect r = new Rect(overlay.touchAt());
+            int half = Math.round(75 * getResources().getDisplayMetrics().density);
+            return new Rect(Math.max(r.left, r.centerX() - half), r.top, Math.min(r.right, r.centerX() + half), r.bottom);
+        }
+        @Override public void window(long ms) { windowUntil = Math.max(windowUntil, SystemClock.uptimeMillis() + ms); }
+        @Override public void changed() {
+            boolean over = !actions.recording();
+            if (over) numbers.stop("recording ended");
+            if (over) clearMarks();
+            overlay.recording(actions.label());
+            touchable(overlay.words());
+        }
+        @Override public void shows(String label) { overlay.recording(label); }
+        @Override public void stopOthers() {
+            numbers.stop("something else begins");
+            ultra.stop("something else begins");
+            writer.stopTyping("");
+            clearMarks();
+        }
+        @Override public void undo(String what, Runnable how) { undoWith(what, how); }
+    });
+
+    /** From the screen with the recordings. False when Talkpoint isn't on. */
+    static boolean replay(String name) { final TalkService t = self; if (t == null) return false; t.main.post(() -> t.actions.play(name)); return true; }
+    static boolean record() { final TalkService t = self; if (t == null) return false; t.main.postDelayed(() -> t.actions.start(""), 900); return true; }
+
+    private static final java.util.Set<OneShot.Kind> RECORDING = java.util.EnumSet.of(OneShot.Kind.RECORD, OneShot.Kind.RECORD_STOP, OneShot.Kind.REPLAY, OneShot.Kind.RECORDINGS, OneShot.Kind.RECORD_FORGET, OneShot.Kind.RECORD_NAME, OneShot.Kind.CLOSE_APP);
+
+    /** Its own words come first. Of the few ways a sentence was heard, the one with a recording's name in it counts. */
+    private boolean recordingSaid(List<String> heard) {
+        if (!Features.on(this, Features.RECORD) || asker.open() || pending != null) return false;
+        if (writer.typing() && !byName && !Fuzzy.normalize(heard.get(0)).matches(".*\\brecord(?:ing)?\\b.*")) return false;
+        if (actions.said(heard.get(0), world)) return true;
+        if (byName) OneShot.forget();                                       // "the usual" alone means nothing, but "Talkpoint, the usual" does
+        for (String h : heard) {
+            OneShot o = OneShot.parse(h, world);
+            if (o != null && RECORDING.contains(o.kind) && !o.app.equals("none")) return oneShot(h);
+        }
+        return false;
+    }
+
+    /** These words count without "Talkpoint" in front while something is being recorded or done again. */
+    private boolean forRecording(String said) {
+        String t = Fuzzy.normalize(said);
+        return actions.recording() && t.matches("(?:okay |ok |please )*(?:stop|end|finish|done|cancel|discard|pause|resume|save|complete)\\b.*\\brecord(?:ing)?\\b.*") || actions.replaying() && OneShot.STOP.matcher(t).matches();
+    }
+
+    private void recording(OneShot o) {
+        switch (o.kind) {
+            case RECORD: actions.start(o.text); break;
+            case RECORD_STOP:
+                switch (o.app) {
+                    case "drop": actions.drop(); break;
+                    case "step": actions.undoStep(); break;
+                    case "pause": case "resume": actions.pause(o.app.equals("pause")); break;
+                    default: actions.stop(o.text);
+                }
+                break;
+            case REPLAY: if (o.app.equals("none")) overlay.say("There's no recording called “" + o.text + "”. You have " + String.join(", ", RecordMode.names(this))); else actions.play(o.text); break;
+            case RECORDINGS: {
+                List<String> all = RecordMode.names(this);
+                startActivity(new Intent(this, RecordingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                overlay.say(all.isEmpty() ? "No recordings yet. Say “record action”, do it once, then “stop recording”" : "Recordings: " + String.join(", ", all));
+                break;
+            }
+            case RECORD_FORGET: {
+                final Recording r = RecordMode.get(this, o.text);
+                if (r == null) { overlay.say("There's no recording called “" + o.text + "”"); break; }
+                RecordMode.remove(this, r.name);
+                undoWith("deleting “" + r.name + "”", () -> RecordMode.put(this, r));
+                overlay.say("Deleted “" + r.name + "”. Say “undo” to get it back");
+                break;
+            }
+            case RECORD_NAME: {
+                final Recording r = RecordMode.get(this, o.who);
+                final String was = o.who, is = o.text;
+                if (r == null) { overlay.say("There's no recording called “" + was + "”"); break; }
+                if (RecordMode.get(this, is) != null) { overlay.say("There's one called “" + is + "” already"); break; }
+                RecordMode.remove(this, was);
+                r.name = is;
+                RecordMode.put(this, r);
+                undoWith("the new name", () -> { RecordMode.remove(this, is); r.name = was; RecordMode.put(this, r); });
+                overlay.say("“" + was + "” is called “" + is + "” now");
+                break;
+            }
+            case CLOSE_APP: {
+                String app = o.app.equals("this") ? front() : apps.containsKey(o.app) ? apps.get(o.app).getPackageName() : "";
+                if (app.isEmpty() || app.equals(getPackageName())) { overlay.say("There's nothing to close"); break; }
+                final String name = o.app.equals("this") ? "the app" : o.app;
+                overlay.say("Closing " + name);
+                actions.closes(app, () -> overlay.say("Closed " + name));
+                break;
+            }
+            default:
+        }
+    }
+
+    // [feature: digital assistant] -----------------------------------------------------------
+
+    /** The phone's digital assistant is wanted, because the power button was held for example. False when Talkpoint isn't on. */
+    static boolean assist() {
+        final TalkService t = self;
+        if (t == null) return false;
+        t.main.post(t::assistCalled);
+        return true;
+    }
+
+    /** The same as hearing "Talkpoint". Another app could ask for this too, so a microphone that's off is only turned on after a yes. */
+    private void assistCalled() {
+        Log.i(TAG, "called with the button");
+        overlay.turn();
+        if (TestRun.active(this)) { overlay.say("Yes?"); return; }
+        if (resting(this)) { asker.confirm("Turn the microphone on?", "It's off (" + offBecause() + ")", "Turn on", () -> endRest(this), null, "It stays off"); return; }
+        if (SystemClock.uptimeMillis() < speakingUntil) stopSpeaking();
+        sleeping = false;
+        windowUntil = SystemClock.uptimeMillis() + WINDOW_MS;
+        overlay.setEar(Overlay.Ear.LISTENING);
+        overlay.say("Yes?");
+        beepWhenReady = true;
+        if (busy) dropRound(); else listenSoon(0);
+    }
+
     // [feature: glass island] ----------------------------------------------------------------
 
     private Island island;
@@ -607,13 +774,14 @@ public class TalkService extends AccessibilityService {
             island = new Island(this, wm, overlay, glass, new Island.Host() {
                 @Override public boolean underWay() { return TalkService.this.underWay(); }
                 @Override public boolean room() { return overlay.mode == Overlay.Mode.NONE && !asker.open() && !(writer.typing() && island != null && writer.under(island.whole())); }
-                @Override public boolean task() { return ultra.steps(); }
+                @Override public boolean task() { return ultra.steps() || actions.replaying() && !actions.replayWaits(); }
                 @Override public boolean busy() { return thinking || brainWaiting != null || ultra.busy(); }
-                @Override public boolean attentive() { return !sleeping && (wakeOn(TalkService.this) && SystemClock.uptimeMillis() < windowUntil || writer.typing() || asker.open() || pending != null || ultra.waiting()); }
+                @Override public boolean attentive() { return !sleeping && (wakeOn(TalkService.this) && SystemClock.uptimeMillis() < windowUntil || writer.typing() || asker.open() || pending != null || ultra.waiting() || actions.naming() || actions.replayWaits()); }
                 @Override public void words(boolean on, Rect at) { touchable(on); }
                 @Override public void failed() { main.post(() -> { if (island == null) return; noIsland(); overlay.say("The glass island had a problem, so the plain pill is back"); }); }
             });
             overlay.island(island);
+            overlay.recording(actions.label());
         } catch (RuntimeException e) { Log.w(TAG, "island: " + e); island = null; }
     }
 
@@ -632,7 +800,7 @@ public class TalkService extends AccessibilityService {
     /** These words are surely meant for Talkpoint. When it listens without its name, it also hears everyone else in the room. */
     private boolean mine(String said) {
         if (wakeOn(this) || writer.typing() || asker.open() || pending != null || numbersShown() || OneShot.afterWake(said) != null) return true;
-        if (ultra.busy() || ultra.waiting()) return true;
+        if (ultra.busy() || ultra.waiting() || actions.naming() || actions.replaying()) return true;
         String t = clean(said);
         return isCommand(t) || isShutdown(t) || REQUEST.matcher(Fuzzy.normalize(said)).find() || OneShot.everyday(said) || OneShot.parse(said, world) != null;
     }
@@ -890,6 +1058,7 @@ public class TalkService extends AccessibilityService {
         f.addAction("com.talkpoint.TREE");
         f.addAction("com.talkpoint.NAP");
         f.addAction("com.talkpoint.PICTURE");
+        f.addAction("com.talkpoint.REC");
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(testSay, f, Manifest.permission.DUMP, main, RECEIVER_EXPORTED);
         else registerReceiver(testSay, f, Manifest.permission.DUMP, main);
         // The notification's "Turn off" button. Only Talkpoint itself can send this.
@@ -933,6 +1102,7 @@ public class TalkService extends AccessibilityService {
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {
         if (overlay == null) return;
         if (island != null && e.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) island.behindChanged();
+        if (actions.recording()) actions.event(e);                     // [feature: record action]
         // [feature: number mode] It looks after its own numbers.
         if (numbers.on()) { numbers.event(e); if (overlay.mode == Overlay.Mode.NUMBERS || overlay.mode == Overlay.Mode.NONE) return; }
         // A new screen makes old numbers point at the wrong things.
@@ -955,6 +1125,7 @@ public class TalkService extends AccessibilityService {
         if (touch != null) touch.remove();
         numbers.stop("Talkpoint stopped");
         ultra.close();
+        actions.close();
         if (killButton != null) { killButton.remove(); killButton = null; }
         noIsland();
         if (rec != null) rec.destroy();
@@ -1321,7 +1492,7 @@ public class TalkService extends AccessibilityService {
         String first = heard.get(0), t = clean(first);
         byName = !out.isEmpty();
         if (out.isEmpty()) {
-            if (!needsWake() || isShutdown(t)) return heard;
+            if (!needsWake() || isShutdown(t) || forRecording(first)) return heard;
             if (inCall() && callWords(first)) return heard;
             roomPhrases++;
             errorsInARow = 0;
@@ -1361,6 +1532,7 @@ public class TalkService extends AccessibilityService {
             if (off == screenOff) return;
             screenOff = off;
             if (island != null) island.dark(off);
+            actions.screen(off);
             if (off) { ultra.stop("screen off"); numbers.stop("screen off"); clearMarks(); asker.close(); unloadBrain("screen off"); writer.stopTyping("The screen went off, so typing mode is off"); }
             if (getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_SCREEN_OFF, false)) return;
             Log.i(TAG, off ? "screen off, microphone off" : "screen on, listening");
@@ -1388,6 +1560,7 @@ public class TalkService extends AccessibilityService {
         String raw = said;
         if (needsWake()) {
             raw = OneShot.afterWake(said);
+            if (raw == null && forRecording(said)) raw = said;
             if (raw == null) return NOT_FOR_US;
             if (raw.isEmpty()) return 1500;           // "Talkpoint…": the command is still coming
         } else if (OneShot.afterWake(said) != null) {
@@ -1401,6 +1574,8 @@ public class TalkService extends AccessibilityService {
         if (isShutdown(t)) return 0;
         if (sleeping) return isWake(t) ? 0 : STALE_MS;
         if (teacher != null) return 900;
+        if (actions.naming()) return 1300;            // [feature: record action] a name can be a few words
+        if (actions.replaying() && !asker.open() && pending == null && OneShot.STOP.matcher(t).matches()) return 150;
         if (pending == null) {
             long answer = asker.settle(raw);
             if (answer >= 0) return answer;
@@ -2105,7 +2280,9 @@ public class TalkService extends AccessibilityService {
             if (waitsForUnlock(heard.get(0))) quiet = true;
             else {
                 if (guarded()) heard = java.util.Collections.singletonList(heard.get(0));          // only what was looked at, not the other guesses
+                actions.before();                                      // [feature: record action]
                 try { handle(heard); } catch (RuntimeException e) { overlay.say("That didn't work: " + e.getMessage()); }
+                actions.after(heard.get(0), !missedNow, dictating);    // [feature: record action]
             }
             felt(SystemClock.uptimeMillis() - t0, dictating || quiet);
         }
@@ -2841,6 +3018,14 @@ public class TalkService extends AccessibilityService {
             String v = shortcuts().getString(s, null);
             return v == null ? null : java.util.Arrays.asList(v.split("\n"));
         }
+        // [feature: record action]
+        @Override public boolean recording() { return actions.recording(); }
+        @Override public boolean called() { return byName; }
+        @Override public String recorded(String name, boolean sure) {
+            if (inList || !Features.on(TalkService.this, Features.RECORD)) return null;
+            List<String> all = RecordMode.names(TalkService.this);
+            return name == null ? all.isEmpty() ? null : all.get(0) : Recording.which(name, all, sure);
+        }
     };
 
     private boolean waitedForContacts;
@@ -2869,6 +3054,7 @@ public class TalkService extends AccessibilityService {
         Log.i(TAG, "one-shot " + (Private.open() ? o : o.kind) + " route=rule");
         keepWindow();
         if (o.kind == OneShot.Kind.NOTHING) { notThat(); return true; }
+        actions.sentence();                          // [feature: record action] it's one step, whatever it takes
         clearMarks();
         if (off(Features.of(o.kind)) || o.kind == OneShot.Kind.STEPS && world.shortcut(Fuzzy.normalize(said)) == null && off(Features.JOINED)) return true;
         follow.did(o, SystemClock.elapsedRealtime());
@@ -2918,6 +3104,8 @@ public class TalkService extends AccessibilityService {
                 Missed.add(this, lastDone, lastMeant);
                 overlay.say("Saved “" + lastDone + "” as wrong. Say “undo” to take it back, or say it another way");
                 break;
+            // [feature: digital assistant]
+            case ASSISTANT: AssistActivity.choose(this); overlay.say(AssistActivity.chosen(this) ? "Talkpoint is the digital assistant. Hold the power button to call it" : "Choose Talkpoint here. Then hold the power button to call it"); break;
             case CONTROLS: startActivity(new Intent(this, o.app.equals("model") ? ModelsActivity.class : ControlsActivity.class).putExtra("at", o.app).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP)); overlay.say(o.app.equals("model") ? "AI model" : "Controls"); break;
             case VOLUME: setVolume(o); break;
             case RINGER: ringer(o.app); break;
@@ -2958,6 +3146,8 @@ public class TalkService extends AccessibilityService {
                 overlay.say(all.isEmpty() ? "No shortcuts yet. Say “when I say good night, turn off the torch then go home”" : "Shortcuts: " + String.join(", ", all));
                 break;
             }
+            // [feature: record action]
+            case RECORD: case RECORD_STOP: case REPLAY: case RECORDINGS: case RECORD_FORGET: case RECORD_NAME: case CLOSE_APP: recording(o); break;
             case AGAIN:
                 if (lastDone == null) overlay.say("Nothing to repeat yet");
                 else handle(java.util.Collections.singletonList(lastDone));
@@ -3007,6 +3197,7 @@ public class TalkService extends AccessibilityService {
     // ---------------------------------------------------------------- the words at the top, and stopping everything
 
     private boolean underWay() {
+        if (actions.replaying()) return true;        // [feature: record action]
         return pending != null || flows > 0 || listRunning || brainWaiting != null || thinking || asker.open() || ultra.busy() || SystemClock.uptimeMillis() < speakingUntil;
     }
 
@@ -3045,6 +3236,7 @@ public class TalkService extends AccessibilityService {
     /** Our own taps must reach the app, not the window under our words, which keeps out of it for as long as they take. */
     private void through(long ms, Runnable gesture) {
         long wait = touch != null && touch.taking() ? 80 : 0;
+        wait = Math.max(wait, actions.aside(ms));    // [feature: record action]
         handsOff = SystemClock.uptimeMillis() + wait + ms + 150;
         touchable(overlay.words());
         if (wait > 0) main.postDelayed(gesture, wait); else gesture.run();
@@ -3809,7 +4001,9 @@ public class TalkService extends AccessibilityService {
         @Override public void run() {
             if (pending == null) return;
             if (pendingLeft <= 0) { goNow(); return; }
-            overlay.say(pendingWhat + " in " + pendingLeft + ". Say “stop”, or “no” for someone else");
+            String how = ". Say “stop”, or “no” for someone else";
+            if (actions.replaying()) how = ". Say “stop” to end it";       // [feature: record action]
+            overlay.say(pendingWhat + " in " + pendingLeft + how);
             pendingLeft--;
             main.postDelayed(this, 1000);
         }
@@ -3835,6 +4029,7 @@ public class TalkService extends AccessibilityService {
         listGeneration++;                 // the rest of a list stops too
         Log.i(TAG, "cancelled (" + why + "): " + Private.of(pendingWhat));
         overlay.say(pendingWhat.startsWith("Calling") ? "Cancelled. No call was made" : "Cancelled. Nothing was sent");
+        actions.stopReplay("");           // [feature: record action]
         beep(ToneGenerator.TONE_PROP_ACK, 100);
     }
 
@@ -3847,6 +4042,7 @@ public class TalkService extends AccessibilityService {
             overlay.say(pendingWhat.startsWith("Calling") ? "It's already calling. Say “hang up”" : "Too late, it was already sent");
             return true;
         }
+        if (actions.replaying() && (OneShot.STOP.matcher(t).matches() || t.matches("(wrong|not him|not her|someone else).*"))) { stopPending("voice"); return true; }       // [feature: record action] who it goes to is part of the recording
         if (OneShot.STOP.matcher(t).matches() || t.matches("(wrong|not him|not her|someone else).*")) { stopPending("voice"); asker.insteadOf(said); }
         else if (OneShot.GO.matcher(t).matches()) goNow();
         return true;
@@ -4721,7 +4917,9 @@ public class TalkService extends AccessibilityService {
     }
 
     /** Opens an app at its start screen (not in the middle of some old chat). */
-    private boolean launchFresh(String pkg, boolean clearTask) {
+    private boolean launchFresh(String pkg, boolean clearTask) { return actions.opens(pkg) || startApp(pkg, clearTask); }          // [feature: record action]
+
+    private boolean startApp(String pkg, boolean clearTask) {
         Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
         if (i == null) { overlay.say("That app isn't installed"); return false; }
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | (clearTask ? Intent.FLAG_ACTIVITY_CLEAR_TASK : 0));
@@ -4853,6 +5051,7 @@ public class TalkService extends AccessibilityService {
             + "|^(?:is there|do you have|any) (?:an |a |any )?(?:new )?(?:updates?|versions?)(?: (?:for|of) (?:talkpoint|yourself))?$");
 
     private void handle(List<String> alternatives) {
+        if (!sleeping && !inSteps && !inList && recordingSaid(alternatives)) return;                 // [feature: record action]
         if (!sleeping && !inSteps && !writer.typing() && UPDATE.matcher(Fuzzy.normalize(alternatives.get(0))).matches()) {
             if (TestRun.active(this)) { overlay.say("Test: not looking for updates"); return; }
             startActivity(new Intent(this, MainActivity.class).putExtra("update", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
@@ -5398,6 +5597,7 @@ public class TalkService extends AccessibilityService {
             Rect cell = Overlay.cell(overlay.grid, n);
             if (verb != null) {                     // "tap 5": tap that cell straight away
                 clearMarks();
+                actions.acts(null, cell, a);         // [feature: record action]
                 gestureTap(cell.centerX(), cell.centerY(), a);
                 overlay.say("Tapped " + n);
                 return;
@@ -5423,6 +5623,7 @@ public class TalkService extends AccessibilityService {
     }
 
     private void act(Target t, Action a) {
+        actions.acts(t.node, t.bounds, a);           // [feature: record action]
         String name = t.label.isEmpty() ? "it" : t.label;
         if (name.length() > 40) name = name.substring(0, 40) + "…";
         boolean done = false;
@@ -5481,6 +5682,7 @@ public class TalkService extends AccessibilityService {
                     ? "Say show numbers, show grid or show cursor first" : "Say a number first");
             return;
         }
+        actions.acts(null, new Rect(overlay.cursorX, overlay.cursorY, overlay.cursorX + 1, overlay.cursorY + 1), a);      // [feature: record action]
         gestureTap(overlay.cursorX, overlay.cursorY, a);
         overlay.say(a == Action.LONG ? "Long pressed" : a == Action.DOUBLE ? "Double tapped" : "Tapped");
     }
@@ -5587,10 +5789,12 @@ public class TalkService extends AccessibilityService {
         if (vertical) {
             float d = s.height() * reach;
             float y0 = Math.max(s.top + d, Math.min(s.bottom - d, cy));
+            actions.scrolls(cx, y0 - sign * d, cx, y0 + sign * d, ms);       // [feature: record action]
             swipe(cx, y0 - sign * d, cx, y0 + sign * d, ms);
         } else {
             float d = s.width() * reach;
             float x0 = Math.max(s.left + d, Math.min(s.right - d, cx));
+            actions.scrolls(x0 - sign * d, cy, x0 + sign * d, cy, ms);       // [feature: record action]
             swipe(x0 - sign * d, cy, x0 + sign * d, cy, ms);
         }
         overlay.say((finger ? "Swiped " : "Scrolled ") + dir);
@@ -5599,6 +5803,7 @@ public class TalkService extends AccessibilityService {
     private void global(int action, String done) {
         clearMarks();
         overlay.cursorShown = false;
+        actions.presses(action);                     // [feature: record action]
         boolean ok = performGlobalAction(action);
         Log.i(TAG, "global action " + action + " -> " + ok);
         if (ok) overlay.say(done);
@@ -5707,6 +5912,7 @@ public class TalkService extends AccessibilityService {
 
     void enter() {
         if (TestRun.held(this, "send", "enter key")) return;       // enter sends, in many chats
+        actions.enters();                            // [feature: record action]
         AccessibilityNodeInfo f = findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
         if (f != null && Build.VERSION.SDK_INT >= 30
                 && f.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.getId())) {
@@ -5738,6 +5944,7 @@ public class TalkService extends AccessibilityService {
             miss("open " + name, "No app called “" + name + "”");
             return;
         }
+        if (actions.opens(apps.get(bestLabel).getPackageName())) { overlay.say("Opening " + bestLabel); return; }        // [feature: record action]
         Intent i = new Intent(Intent.ACTION_MAIN);
         i.addCategory(Intent.CATEGORY_LAUNCHER);
         i.setComponent(apps.get(bestLabel));

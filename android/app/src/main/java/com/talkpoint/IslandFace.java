@@ -72,7 +72,7 @@ final class IslandFace {
     private final RectF full = new RectF();               // the panel when it's open
 
     private final Spring w = new Spring(), h = new Spring(), up = new Spring();
-    private final Fade panel = new Fade(), strip = new Fade(), swap = new Fade(), open = new Fade(), busy = new Fade(), off = new Fade(), turned = new Fade(), backdrop = new Fade(), here = new Fade();
+    private final Fade panel = new Fade(), strip = new Fade(), swap = new Fade(), open = new Fade(), busy = new Fade(), off = new Fade(), turned = new Fade(), backdrop = new Fade(), here = new Fade(), red = new Fade();
     private float cx, top, stripWide, voice, voiceTo, clear;
     private float glowR, glowG, glowB, inkR, inkG, inkB, tint, light, glass;       // on their way from one mood to the next
     private boolean dark = true, placed, held, stripEnd;      // stripEnd: of live words, the newest ones count
@@ -162,6 +162,7 @@ final class IslandFace {
         off.to = now == IslandPlan.Mood.OFF ? 1 : 0;
         form = p.form;
         here.to = now == IslandPlan.Mood.OFF && form == IslandPlan.Form.CIRCLE ? 0 : 1;            // with the microphone off there's nothing to see
+        if (red.to > 0) here.to = 1;                       // [feature: record action] but its red mark
         // While it shrinks it keeps the words it had, and they fade.
         if (form == IslandPlan.Form.PANEL) {
             String s = p.live ? p.heard + "…" : p.heard.isEmpty() ? "" : "“" + p.heard + "”";
@@ -194,6 +195,9 @@ final class IslandFace {
     /** Follows a finger that's swiping it away. 0: let go. */
     void lift(float dy) { up.to = dy; if (dy != 0) up.jump(); }
     void note(String s) { note = s; }
+
+    /** A red mark takes the eye's place while something is being recorded. [feature: record action] */
+    void recording(boolean on) { red.to = on ? 1 : 0; here.to = on || mood != IslandPlan.Mood.OFF || form != IslandPlan.Form.CIRCLE ? 1 : 0; }
 
     IslandPlan.Mood mood() { return mood; }
 
@@ -243,12 +247,13 @@ final class IslandFace {
         off.step(dt, 0.15f, 0.15f);
         turned.step(dt, 0.12f, 0.12f);
         backdrop.step(dt, 0.18f, 0.1f);
+        red.step(dt, 0.2f, 0.2f);
         if (form != IslandPlan.Form.CIRCLE) here.at = 1; else if (w.still() && h.still()) here.step(dt, 0.3f, 0.6f);
         if (backdrop.at == 1) { backBefore = null; backBeforeShader = null; }
         voice += (voiceTo - voice) * Math.min(1, dt * 14);
         if (Math.abs(voiceTo - voice) < 0.01f) voice = voiceTo;
         boolean colours = colour(Math.min(1, dt * 9));
-        return !(w.still() && h.still() && panel.still() && strip.still() && swap.still() && open.still() && busy.still() && off.still() && turned.still() && backdrop.still() && here.still() && up.still() && voice == voiceTo && !colours) || busy.at > 0 && !held;
+        return !(w.still() && h.still() && panel.still() && strip.still() && swap.still() && open.still() && busy.still() && off.still() && turned.still() && backdrop.still() && here.still() && red.still() && up.still() && voice == voiceTo && !colours) || busy.at > 0 && !held;
     }
 
     /** 0 while it's a circle, 1 when the panel is all the way open. */
@@ -288,7 +293,8 @@ final class IslandFace {
         glass(c, box, r, seen);
         float grown = smooth((high - STRIP * dp) / (70 * dp));                      // the eye moves from the middle to the corner
         float ex = box.left + mix(Math.min(high, STRIP * dp) / 2, (PAD + 7) * dp, grown), ey = y + mix(Math.min(high, STRIP * dp) / 2, HEAD * dp, grown);
-        eye(c, ex, ey, mix(1, 1.18f, grown), seen);
+        if (red.at < 1) eye(c, ex, ey, mix(1, 1.18f, grown), seen * (1 - red.soft()));
+        if (red.at > 0) Overlay.mark(c, ex, ey, 8.6f * dp * mix(1, 1.1f, grown) * mix(0.6f, 1, red.soft()), seen * red.soft(), fill);
         if (strip.at > 0) stripWords(c, seen);
         if (panel.at > 0) panelWords(c, y, seen);
     }

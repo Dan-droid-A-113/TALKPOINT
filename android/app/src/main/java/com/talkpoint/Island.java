@@ -171,6 +171,7 @@ final class Island extends View {
     void warn(String said) { here(() -> { plan.warn(said, now()); refresh(); }); }
     void turn() { here(() -> plan.turn(now())); }
     void typing(boolean on) { here(() -> { plan.typing(on); refresh(); }); }
+    void recording(String s) { here(() -> { face.recording(!s.isEmpty()); plan.recording(s); refresh(); frame(); }); }       // [feature: record action]
     void ear(Overlay.Ear e) { here(() -> { if (e != ear) earAt = now(); ear = e; if (e != Overlay.Ear.LISTENING) level(0); refresh(); }); }
     void away() { here(() -> { face.lift(0); plan.away(); refresh(); frame(); host.words(words, area); }); }
     void lift(float dy) { face.lift(dy); frame(); }

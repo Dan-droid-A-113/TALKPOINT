@@ -108,6 +108,10 @@ final class IslandPlan {
         if (on && form == Form.CIRCLE || !on && form == Form.STRIP && text.equals(TYPING)) rest();
     }
 
+    // [feature: record action] stays on show as well, until it's empty: "Recording · 3"
+    private String kept = "";
+    void recording(String s) { boolean atRest = !words(); kept = s; if (atRest) rest(); }
+
     private long left = -1;
 
     /** Under a finger it doesn't shrink. Let go, it stays for as long as it had left. */
@@ -126,10 +130,14 @@ final class IslandPlan {
         live = warning = false;
         form = typing ? Form.STRIP : Form.CIRCLE;
         text = typing ? TYPING : "";
+        if (!kept.isEmpty()) { form = Form.STRIP; text = kept; }                // [feature: record action]
     }
 
     /** Words are showing that go away by themselves. "Typing" stays. */
-    boolean words() { return form != Form.CIRCLE && !(typing && form == Form.STRIP && text.equals(TYPING)); }
+    boolean words() {
+        if (!kept.isEmpty() && form == Form.STRIP && text.equals(kept)) return false;                   // [feature: record action]
+        return form != Form.CIRCLE && !(typing && form == Form.STRIP && text.equals(TYPING));
+    }
 
     /**
      * Looks whether it's time to shrink. underWay: what was asked for is still being done, so its panel stays until that's

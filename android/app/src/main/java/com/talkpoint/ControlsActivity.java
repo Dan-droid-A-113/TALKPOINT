@@ -67,9 +67,11 @@ public class ControlsActivity extends Page {
         add(text("Controls", 28, INK, true), 0);
         state();
         silence();
+        assistant();
         model();
         ultra();
         island();
+        recordings();
         switches();
         sentence();
         missed();
@@ -131,11 +133,30 @@ public class ControlsActivity extends Page {
         add(button("Choose a model", false, v -> startActivity(new Intent(this, ModelsActivity.class))), 10);
     }
 
+    // [feature: digital assistant]
+    private void assistant() {
+        heading("Call it with a button", "assistant");
+        boolean chosen = AssistActivity.chosen(this);
+        add(text(chosen ? "Talkpoint is this phone's digital assistant. Hold the power button, or swipe in from a bottom corner, and it listens at once."
+                : "Make Talkpoint this phone's digital assistant. Holding the power button then calls it, and it listens at once. Google's assistant no longer opens that way.", 15, INK, false), 4);
+        add(button(chosen ? "Choose another one" : "Choose Talkpoint", false, v -> AssistActivity.choose(this)), 10);
+        if (chosen) add(text("If holding the button does nothing, look for “Power button” in the phone's settings and set it to the digital assistant.", 14, GRAPHITE, false), 8);
+    }
+
     // [feature: ultra mode]
     private void ultra() {
         heading("Ultra mode", "ultra");
         add(text("One whole task, planned and done step by step: “ultra, find the latest message in Unofficial and forward it to Varun”.", 15, INK, false), 4);
         add(button("Open ultra mode", false, v -> startActivity(new Intent(this, UltraActivity.class))), 10);
+    }
+
+    // [feature: record action]
+    private void recordings() {
+        if (!Features.on(this, Features.RECORD)) return;
+        heading("Recorded actions", "recordings");
+        List<String> all = RecordMode.names(this);
+        add(text("Do something once, give it a name, and “commit” with that name does it again." + (all.isEmpty() ? "" : " You have " + String.join(", ", all) + "."), 15, INK, false), 4);
+        add(button("Open recorded actions", false, v -> startActivity(new Intent(this, RecordingsActivity.class))), 10);
     }
 
     // [feature: glass island]
@@ -169,7 +190,7 @@ public class ControlsActivity extends Page {
         heading("Switches", "switches");
         add(text("If a part misbehaves, turn it off here. Nothing else changes.", 15, GRAPHITE, false), 4);
         for (String[] f : Features.ALL) {
-            Switch s = toggle(f[1], Features.on(this, f[0]), on -> { Features.set(this, f[0], on); if (f[0].equals(Features.ISLAND)) scroll.post(this::build); });
+            Switch s = toggle(f[1], Features.on(this, f[0]), on -> { Features.set(this, f[0], on); if (f[0].equals(Features.ISLAND) || f[0].equals(Features.RECORD)) scroll.post(this::build); });
             add(s, 10);
             if (!f[2].isEmpty()) add(text(f[2], 14, GRAPHITE, false), 0);
         }
@@ -310,7 +331,7 @@ public class ControlsActivity extends Page {
     /** Settings worth keeping. Anything not named here (what's scheduled, what was said, this phone's own state) stays out. */
     private static final Set<String> KEEP = new java.util.HashSet<>(Arrays.asList(TalkService.PREF_QUIET, TalkService.PREF_SEGMENTED, TalkService.PREF_READY_BEEP, TalkService.PREF_INDIAN,
             TalkService.PREF_WAKE, TalkService.PREF_SCREEN_OFF, TalkService.PREF_SPEAKER, TalkService.PREF_SMS, TalkService.PREF_AUTO_SEND, Asker.PREF_ASK_CALL, Writer.PREF_CLICKS, Speed.PREF_SHOW, "class_week", "off_features"));
-    private static final String[] STORES = {"notes", "spoken_shortcuts", "learned_names", "learned_fixes", "my_details", Important.STORE};
+    private static final String[] STORES = {"notes", "spoken_shortcuts", "learned_names", "learned_fixes", "my_details", Important.STORE, "recordings"};
 
     private void backup() {
         heading("Backup", "backup");
@@ -378,7 +399,7 @@ public class ControlsActivity extends Page {
             found = Backup.read(new String(all.toByteArray(), StandardCharsets.UTF_8));
         } catch (IOException | RuntimeException e) { toast(e.getMessage() == null ? "Couldn't read that file" : e.getMessage()); return; }
         StringBuilder what = new StringBuilder();
-        String[][] names = {{TalkService.PREFS, "settings and timetable"}, {"notes", "notes and lists"}, {"spoken_shortcuts", "shortcuts"}, {"learned_names", "learned names"}, {"learned_fixes", "learned corrections"}, {"my_details", "saved details"}, {Important.STORE, "important people"}};
+        String[][] names = {{TalkService.PREFS, "settings and timetable"}, {"notes", "notes and lists"}, {"spoken_shortcuts", "shortcuts"}, {"learned_names", "learned names"}, {"learned_fixes", "learned corrections"}, {"my_details", "saved details"}, {Important.STORE, "important people"}, {"recordings", "recorded actions"}};
         for (String[] n : names) if (found.containsKey(n[0]) && !found.get(n[0]).isEmpty()) what.append("• ").append(found.get(n[0]).size()).append(' ').append(n[1]).append('\n');
         new AlertDialog.Builder(this).setTitle("Restore this backup?").setMessage(what + "\nThese replace what's in Talkpoint now. You can undo it here afterwards.")
                 .setPositiveButton("Restore", (d, w) -> {

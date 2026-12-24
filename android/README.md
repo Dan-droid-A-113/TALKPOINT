@@ -72,6 +72,10 @@ silence everything.
 | `type see you at five`, `delete last word`, `clear text`, `send` | Typing into the text box |
 | `answer call`, `hang up`, `volume up`, `lock phone`, `take screenshot` | Phone |
 | `help`, `go to sleep`, `wake up`, `cancel` | Listening |
+| `record action`, do it once, `stop recording and call it the usual` | Remembers what you did, step by step |
+| `commit the usual` | Does it all again. `stop` ends it at any time |
+| `set talkpoint as the digital assistant` | Opens Android's page for it. Then holding the power button calls Talkpoint |
+| `show my recordings`, `delete the recording the usual` | What's been recorded |
 
 ## How it works
 
@@ -88,6 +92,9 @@ silence everything.
   on light and dark apps.
 - `Island.java`: the glass circle at the top and the panel it opens into.
 - `Locked.java`: while the phone is locked, only harmless commands work.
+- `RecordMode.java`: records what you do and does it again. It remembers what a
+  button is called and what's around it, not where it was, so it finds it again
+  when the page has changed (`Scene.java`, `Replay.java`).
 
 ## Known limits (test these first)
 

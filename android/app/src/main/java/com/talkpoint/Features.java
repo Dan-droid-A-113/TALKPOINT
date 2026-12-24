@@ -15,6 +15,7 @@ final class Features {
             CAMERA = "camera", NOTES = "notes", ALOUD = "aloud", AI = "ai", JOINED = "joined", FOLLOW = "follow", BUZZ = "buzz", POCKET = "pocket", TOUCH = "touch", IMPORTANT = "important", NUMBERS = "numbers", KILL = "kill", ULTRA = "ultra", OWNMIC = "ownmic", EYES = "eyes";
     static final String ISLAND = "island", GLASS = "glass";
     static final String LOCK = "lock";
+    static final String RECORD = "record";
 
     /** id, name, what it does, other words for it */
     static final String[][] ALL = {
@@ -42,6 +43,7 @@ final class Features {
             {OWNMIC, "Own microphone", "Hears quiet speech, and never misses the first word after a command. Android 13 and later", "own microphone|own mic|quiet speech|hearing"},
             {EYES, "Text reader", "Reads buttons and pictures that Android doesn't list. The small AI calls it only when it's needed. Android 11 and later", "text reader|ocr|o c r|o cr|reading pictures|picture reader"},
             {LOCK, "Lock guard", "While the phone is locked, only harmless commands work, such as the torch, volume, music, time and answering calls. With the voice lock on, your voice can do everything", "lock guard|locked phone|lock screen guard"},
+            {RECORD, "Record action", "“Record action”, do something once, give it a name. “Commit” and that name does it all again", "record action|record|recording|recordings|recorded actions|record mode"},
             {KILL, "Kill button", "A small button at the top left. One tap turns Talkpoint off", "kill button|kill switch|power button|off button"},
             {IMPORTANT, "Ask first for important people", "Teachers, sir, madam, doctors, and anyone you mark", "important people|vip|ask first"},
     };
@@ -98,6 +100,7 @@ final class Features {
             case PHOTO: return CAMERA;
             case NOTE: case NOTES: case LIST_ADD: case LIST_REMOVE: case LIST_READ: case LIST_CLEAR: return NOTES;
             case READ: return ALOUD;
+            case RECORD: case RECORD_STOP: case REPLAY: case RECORDINGS: case RECORD_FORGET: case RECORD_NAME: return RECORD;       // [feature: record action]
             default: return null;
         }
     }

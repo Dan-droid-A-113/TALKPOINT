@@ -7,8 +7,8 @@ The folders `claude-test` and `ai-training` are only on the laptop, not on GitHu
 To take a part out: ask Claude to "remove number mode", or run `claude-test\take-out.bat "number mode"` and build again. It puts back what was there before
 that part and leaves the others alone. `claude-test\parts.txt` then says whether everything still compiles, or which lines need a hand.
 `take-out.bat --check` tries that for every part in a copy, without changing the project. The names it knows: number mode, kill button, ultra mode, own microphone,
-numbers heard better, Needle, look up, icons by name, text reader, nearly a command, glass island, lock guard.
-The small AI and ultra mode lean on each other, so for one of those two a few lines are left to do by hand (6 for each, tried on 24 December).
+numbers heard better, Needle, look up, icons by name, text reader, nearly a command, glass island, lock guard, record action, digital assistant.
+The small AI and ultra mode lean on each other, so for one of those two a few lines are left to do by hand (6 for each, and 3 for the glass island, tried on 24 December).
 
 | Part | What it does | Switch | Its own files | Needs | Step in the history |
 |---|---|---|---|---|---|
@@ -24,6 +24,8 @@ The small AI and ultra mode lean on each other, so for one of those two a few li
 | Nearly a command | "Crawl down" is taken as "scroll down", "do home" as "go home" | - | Nearly.java | - | `git log --grep="Nearly a command"` |
 | Glass island | A small circle of frosted glass under the status bar. It opens into a big panel when something is recognised, and shrinks back after every command. A touch of colour says awake, asleep, listening or thinking. Off: the plain black pill from before | `island`, and `glass` only for the blur | Island.java (window and clock), IslandPlan.java (what it shows and for how long), IslandFace.java (how it looks), Frost.java, FrostMath.java (the blur) | - | `git log --grep="Glass island"` |
 | Lock guard | While the phone is locked, only harmless commands work: torch, volume, music, time, timers, answering calls, moving about on the lock screen, emergency numbers. With the voice lock on, the right voice can do everything | `lock` | Locked.java | - | `git log --grep="Lock guard"` |
+| Record action | "Record action", do something once, "stop recording", give it a name. "Commit" and that name does it all again, by finding the same buttons and not by tapping the same places. Asks before it orders or pays, counts down before it sends, and keeps out of payment apps and passwords. Also "close WhatsApp" | `record` | RecordMode.java (the part that touches the phone), Catcher.java (the window that sees the touches), Recorder.java (makes steps of them), Scene.java and Spot.java (what's on the screen, and finding a thing again), Replay.java (does it again), Recording.java (the steps as text), RecordSay.java (what's said), RecordingsActivity.java | - | `git log --grep="Record action"` |
+| Digital assistant | Puts Talkpoint in Android's list of digital assistants. It's chosen in Android's own settings, so it has no switch here. Holding the power button then calls it, and it listens at once | - | AssistActivity.java | - | `git log --grep="Digital assistant"` |
 
 One thing belongs to no part and always stays: `Private.java` keeps what's said, names and messages out of the phone's own log. Controls > "Detailed log" lets them in again
 while a mistake is being looked for. In a test run they're there anyway, because the tests look for them.

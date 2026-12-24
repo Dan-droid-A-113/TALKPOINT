@@ -54,6 +54,15 @@ final class Say {
             case FEATURE: return "Switch “" + o.text + "” " + (o.on ? "on" : "off");
             case WRONG: return "Keep the last sentence as one it got wrong";
             case CONTROLS: return "Open Controls";
+            case ASSISTANT: return "Open the page where you choose the phone's digital assistant";       // [feature: digital assistant]
+            // [feature: record action]
+            case RECORD: return "Record what you do" + (o.text.isEmpty() ? "" : " as “" + o.text + "”");
+            case RECORD_STOP: return o.app.equals("drop") ? "Throw the recording away" : o.app.equals("step") ? "Take back the last step of the recording" : o.app.equals("pause") || o.app.equals("resume") ? cap(o.app) + " the recording" : "End the recording" + (o.text.isEmpty() ? "" : " and call it “" + o.text + "”");
+            case REPLAY: return o.app.equals("none") ? "Nothing. There's no recording called “" + o.text + "”" : "Do “" + o.text + "” again, step by step";
+            case RECORDINGS: return "Show what you've recorded";
+            case CLOSE_APP: return "Close " + (o.app.equals("this") ? "this app" : o.app);
+            case RECORD_FORGET: return "Delete the recording “" + o.text + "”";
+            case RECORD_NAME: return "Call the recording “" + o.who + "” “" + o.text + "”";
             case NOTHING: return "Nothing. It understood that you don't want something done";
             default: return o.toString();
         }

@@ -115,6 +115,27 @@
             android:launchMode="singleTop"
             android:label="Ultra mode" />
 
+        <!-- [feature: record action] -->
+        <activity
+            android:name=".RecordingsActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:label="Recorded actions" />
+
+        <!-- [feature: digital assistant] Puts Talkpoint in Android's list of digital assistants. Holding the power button then calls it. -->
+        <activity
+            android:name=".AssistActivity"
+            android:exported="true"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
         <!-- [feature: text reader] A drawn screen for tests; it closes at once when no test runs. -->
         <activity android:name=".PictureActivity" android:exported="false" android:excludeFromRecents="true" />
         <!-- The text reader (Google ML Kit) starts only when it's called, and has no way to send usage figures anywhere. -->
