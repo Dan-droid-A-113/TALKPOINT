@@ -393,6 +393,9 @@ dad is not important => IMPORTANT who=dad on=false
 this is important => null
 turn off the camera feature => FEATURE text=camera on=false
 enable the calls feature => FEATURE text=calls on=true
+switch to frosted glass => FEATURE text=clear glass on=false
+go back to the clear glass => FEATURE text=clear glass on=true
+turn off the frosted glass feature => FEATURE text=clear glass on=true
 turn off the light switch => FEATURE text=light on=false
 that was wrong => WRONG
 that's not what i said => WRONG
@@ -545,3 +548,60 @@ make talkpoint my default assistant => ASSISTANT
 digital assistant settings => ASSISTANT
 change the default digital assistant app => ASSISTANT
 open google assistant => null
+scan screen => LOOK
+scan the screen => LOOK
+look at the screen => LOOK
+talkpoint can you look at my screen => LOOK
+look here => null
+what's on my screen => LOOK
+what do you see => null
+analyse the screen and tell me what's there => LOOK
+scan this green => LOOK
+look at the screen and tap play => LOOK text=tap play
+scan the screen and select the latest 5 images => LOOK text=select the latest 5 images
+scan screen for the total => LOOK text=total app=find
+look at the screen and tell me how much it costs => LOOK text=how much it costs app=ask
+look at the screen and pay attention => null
+can you see my screen => null
+what is this application about => null
+what can you see on my screen => LOOK
+look at the board => null
+look at this example => null
+scan the qr code => null
+check screen brightness => null
+select 5 messages => PICK text=messages app=select n=5
+select the latest photo => PICK text=photos app=select n=1 end=latest
+select the latest 5 images => PICK text=photos app=select n=5 end=latest
+share the latest 5 messages => PICK text=messages app=share n=5 end=latest
+share the last 3 messages with dad => PICK who=dad text=messages app=share n=3 end=latest
+send dad the last 3 photos => PICK who=dad text=photos app=share n=3 end=latest
+select the last 10 messages in project team => PICK text=messages app=select n=10 from=project team end=latest
+select the last 5 messages and forward them to dad => PICK who=dad text=messages app=forward n=5 end=latest
+select all messages => PICK text=messages app=select n=0
+delete the last 2 messages => PICK text=messages app=delete n=2 end=latest
+select one more => PICK text=them app=more n=1
+unselect all => PICK text=them app=clear
+select all => null
+select photos => PICK text=photos app=select n=0 end=here
+select send => null
+select five => null
+select the next word => null
+pick two questions => null
+latest message from dad => null
+what are the last 5 messages => null
+zoom in => ZOOM app=in
+zoom out a bit => ZOOM app=out end=bit
+zoom in on the top left => ZOOM text=the top left app=in
+zoom in on number 5 => ZOOM text=number 5 app=in
+zoom in twice => ZOOM app=in n=2
+zoom all the way out => ZOOM app=out end=all
+reset the zoom => ZOOM app=reset
+make it bigger => ZOOM app=in
+make the picture a bit smaller => ZOOM app=out end=bit
+zoom karo => ZOOM app=in
+mute the volume and zoom in => STEPS steps=[mute the volume, zoom in]
+zoom in and scroll down => STEPS steps=[zoom in, scroll down]
+open zoom => null
+join the zoom meeting => null
+start a zoom call with dad => null
+make the text bigger => null

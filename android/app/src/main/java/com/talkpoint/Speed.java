@@ -18,16 +18,18 @@ final class Speed {
         long waited = -1;           // from the last new word until Talkpoint acted
         double understood = -1;     // rules only
         long voice = -1, ai = -1;   // voice lock, AI
+        long ear = -1;              // the second listener [feature: second listener]
         long carriedOut = -1;       // until its first step was done
         String route = "rule";
 
-        long total() { return Math.max(0, waited) + Math.max(0, voice) + Math.max(0, ai) + Math.max(0, carriedOut); }
+        long total() { return Math.max(0, waited) + Math.max(0, voice) + Math.max(0, ear) + Math.max(0, ai) + Math.max(0, carriedOut); }
 
         @Override public String toString() {
             StringBuilder b = new StringBuilder();
             if (waited >= 0) b.append("waited ").append(waited).append(" ms");
             if (voice >= 0) b.append(b.length() > 0 ? ", " : "").append("voice ").append(voice).append(" ms");
             if (understood >= 0) b.append(b.length() > 0 ? ", " : "").append("rules ").append(String.format(Locale.ROOT, "%.1f", understood)).append(" ms");
+            if (ear >= 0) b.append(b.length() > 0 ? ", " : "").append("heard twice ").append(ear).append(" ms");       // [feature: second listener]
             if (ai >= 0) b.append(b.length() > 0 ? ", " : "").append("AI ").append(ai).append(" ms");
             if (carriedOut >= 0) b.append(b.length() > 0 ? ", " : "").append("done in ").append(carriedOut).append(" ms");
             return b.toString();

@@ -45,6 +45,7 @@ final class Asker {
         final List<String> heard = new ArrayList<>();   // every way it was said, to learn from
         final List<Contacts.Person> not = new ArrayList<>();
         int tries;
+        boolean always;                                 // asked about, whatever the settings say [feature: second listener]
         String word() { return heard.isEmpty() ? "" : heard.get(heard.size() - 1); }
         String first() { return heard.isEmpty() ? "" : heard.get(0); }
     }
@@ -98,6 +99,7 @@ final class Asker {
         Need n = new Need();
         n.verb = "call";
         n.how = how;
+        n.always = always;                              // [feature: second listener]
         n.heard.add(who);
         find(n);
     }
@@ -139,19 +141,34 @@ final class Asker {
             Log.i(TalkService.TAG, "contact '" + Private.of(said) + "' -> '" + Private.of(f.person.name) + "' " + String.format(java.util.Locale.ROOT, "%.2f", f.score) + (f.learned ? " learned" : ""));
             if (!call) { guessed = f.guess(); sure(n, f.person); return; }
             if (!usable(n, f.person, true)) return;
-            if (!asks() && !f.guess() && !Important.is(s, f.person.name)) { Contacts.Person p = f.person; sureCall(n, p); return; }
+            if (!n.always && !asks() && !f.guess() && !Important.is(s, f.person.name)) { Contacts.Person p = f.person; sureCall(n, p); return; }
             need = n;
             offer(n, f.person, f.guess() || f.learned ? options : Collections.singletonList(f.person));
             return;
         }
         need = n;
         if (call) options.removeIf(p -> !usable(n, p, false));
+        if (options.isEmpty() && s.whoTwice(said, who -> second(n, said, who))) { need = null; return; }        // [feature: second listener]
         if (options.isEmpty()) { askName(n, "No contact sounds like “" + said + "”."); return; }
         boolean several = n.not.isEmpty() && f.several.size() > 1;
         if (several) options.retainAll(f.several);
         if (several && !options.isEmpty()) { list(n, options, "Which one?", "Say the number or the full name"); return; }
         offer(n, options.get(0), options);
     }
+
+    /** What the second listener made of a name nobody here has. It can suggest someone, but never decide it. [feature: second listener] */
+    private void second(Need n, String said, Contacts.Found f) {
+        need = n;
+        List<Contacts.Person> options = new ArrayList<>(f.score >= 0.9 ? f.options : Collections.emptyList());
+        options.removeAll(n.not);
+        if (n.verb.equals("call")) options.removeIf(p -> !usable(n, p, false));
+        if (options.isEmpty()) askName(n, "No contact sounds like “" + said + "”."); else offer(n, options.get(0), options);
+    }
+
+    private boolean always;
+
+    /** While this is on, a call is asked about whatever the settings say: only the second listener understood it as one. [feature: second listener] */
+    void alwaysAsk(boolean on) { always = on; }
 
     private void sure(Need n, Contacts.Person p) {
         last = n;

@@ -21,6 +21,7 @@ public class PictureActivity extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         if (!TestRun.active(this)) { finish(); return; }
+        if (getIntent().getStringExtra("page") != null) { setContentView(LookPages.of(this, getIntent().getStringExtra("page"))); return; }        // [feature: look at the screen]
         setContentView(new View(this) {
             final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
             RectF at(int i) { float w = getWidth(), h = getHeight(); return new RectF(w * .2f, h * (.3f + .15f * i), w * .8f, h * (.3f + .15f * i) + h * .09f); }

@@ -18,13 +18,13 @@ import android.view.WindowManager;
  */
 final class RingTouch extends View {
 
-    interface Actions { void away(); void tapped(); void silence(); void lift(float dy); void finger(boolean down); }
+    interface Actions { void away(); void tapped(); void silence(); void lift(float dy); void finger(boolean down); /** Whether that was one of Talkpoint's own taps, which should have reached the app. */ boolean own(); }
 
     private final WindowManager wm;
     private final WindowManager.LayoutParams lp;
     private final float dp;
     private final Actions act;
-    private boolean taking, moved, held;
+    private boolean taking, moved, held, own;
     private float from;
     private final Runnable hold = this::holding;
 
@@ -64,6 +64,9 @@ final class RingTouch extends View {
 
     @Override public boolean onTouchEvent(MotionEvent e) {
         float dy = e.getRawY() - from;
+        // A real finger comes from a touchscreen, which has a number of its own.
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) own = e.getDeviceId() <= 0 && act.own();
+        if (own) return true;
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 from = e.getRawY();

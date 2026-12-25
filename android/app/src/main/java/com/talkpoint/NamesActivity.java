@@ -1,7 +1,6 @@
 package com.talkpoint;
 
 import android.app.Activity;
-import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.Editable;
@@ -20,7 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-/** Teaching Talkpoint how you say a name, and the list of what it has learned. */
+/** Teaching Talkpoint how you say a name, and the lists of what it has learned. */
 public class NamesActivity extends Activity {
 
     private static final int INK = 0xFF111111, GRAPHITE = 0xFF5A5A5A, PAPER = 0xFFFFFFFF, MIST = 0xFFF1F1F1;
@@ -51,6 +50,8 @@ public class NamesActivity extends Activity {
         add(text("Names", 28, INK, true), 0);
         if (who == null) list(); else teach();
         setContentView(scroll);
+        // [feature: learned words] "show learned words" comes straight to them.
+        if (who == null && learnedAt != null && "words".equals(getIntent().getStringExtra("at"))) scroll.post(() -> { scroll.scrollTo(0, learnedAt.getTop()); getIntent().removeExtra("at"); });
     }
 
     // ------------------------------------------------------------------ choosing someone, and what's known
@@ -82,6 +83,26 @@ public class NamesActivity extends Activity {
                 : "When Talkpoint hears the first, it uses the second.", 15, GRAPHITE, false), 4);
         for (Map.Entry<String, String> k : known.entrySet())
             row("“" + k.getKey() + "”", k.getValue().equals("@group") ? "A WhatsApp group" : k.getValue(), "Remove", v -> { Contacts.unlearn(this, k.getKey()); build(); });
+        words();
+    }
+
+    // [feature: learned words]
+    private View learnedAt;
+
+    /** Everything else that was learned from being corrected. */
+    private void words() {
+        final List<WordLearner.Word> all = LearnedWords.list(this);
+        final boolean on = Features.on(this, Features.LEARN);
+        if (!on && all.isEmpty()) return;
+        add(learnedAt = text("Learned words", 22, INK, true), 32);
+        add(text(!on ? "Switched off. Say “turn on the learned words feature” to use them again."
+                : all.isEmpty() ? "Nothing yet. When something you say isn't understood, say it again. If it's understood then, Talkpoint remembers what the first words meant."
+                : "When nothing else fits and Talkpoint hears the first, it takes it as the second.", 15, GRAPHITE, false), 4);
+        for (final WordLearner.Word w : all)
+            row("“" + w.heard + "”" + (w.trust < 2 ? " (asks first)" : ""), w.meant, "Remove", v -> { new LearnedWords(this).remove(w.key()); build(); });
+        if (all.isEmpty()) return;
+        add(button("Forget all learned words", v -> new android.app.AlertDialog.Builder(this).setTitle("Forget all learned words?").setMessage("Names you taught Talkpoint stay.")
+                .setPositiveButton("Forget", (d, x) -> { LearnedWords.clear(this); build(); }).setNegativeButton("Cancel", null).show()), 24);
     }
 
     private void show(String letters) {
@@ -171,7 +192,7 @@ public class NamesActivity extends Activity {
         t.setText(s);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         t.setTextColor(color);
-        t.setTypeface(Typeface.create(bold ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
+        t.setTypeface(Letters.page(this, sp, bold));
         t.setLineSpacing(0, 1.3f);
         return t;
     }

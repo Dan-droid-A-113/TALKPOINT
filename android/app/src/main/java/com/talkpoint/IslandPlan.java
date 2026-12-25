@@ -34,6 +34,48 @@ final class IslandPlan {
     private int talk;
     private String queued;
 
+    // ------------------------------------------------------------------ how clear the glass is
+
+    /** How see-through the glass is, in percent: at 0 it's haze all over, at 100 the page is seen as it is. */
+    static final int CLEAREST = 100, CLEAR = 50;
+    private static final String GLASS = "(?:the |my )?(?:(?:clear |frosted )?glass|dynamic island|island|panel)", MORE = "(?:(?:a )?(?:little|bit|lot|little bit) (?:more )?|much (?:more )?|even (?:more )?|some ?what |more )?";
+    private static final java.util.regex.Pattern
+            CLEARER = java.util.regex.Pattern.compile("(?:(?:make|turn|get|set) " + GLASS + " )?" + MORE + "(?:clearer|(?:more )(?:clear|transparent|see through|see thru|transparency)|less (?:frosted|blurry|blurred|foggy|cloudy|opaque|soft))(?: (?:for|on|of|in) " + GLASS + "| glass)?|" + GLASS + " (?:clearer|more (?:clear|transparent|see through))|(?:increase|raise) (?:the )?(?:transparency|clearness|clarity)(?: (?:of|on|in) " + GLASS + ")?|(?:decrease|reduce|lower) (?:the )?(?:blur|opacity|frost)(?: (?:of|on|in|behind) " + GLASS + ")?"),
+            SOFTER = java.util.regex.Pattern.compile("(?:(?:make|turn|get|set) " + GLASS + " )?" + MORE + "(?:less (?:clear|transparent|see through|see thru|transparency)|more (?:frosted|blurry|blurred|foggy|cloudy|opaque)|(?:softer|calmer))(?: (?:for|on|of|in) " + GLASS + "| glass)?|" + GLASS + " (?:softer|less (?:clear|transparent|see through))|(?:decrease|reduce|lower) (?:the )?(?:transparency|clearness)(?: (?:of|on|in) " + GLASS + ")?|(?:increase|raise) (?:the )?(?:blur|opacity|frost)(?: (?:of|on|in|behind) " + GLASS + ")?"),
+            FULLY = java.util.regex.Pattern.compile("(?:make|turn|get|set) " + GLASS + " (?:as (?:clear|transparent) as (?:possible|you can)|(?:completely|fully|totally|entirely|100 percent|hundred percent) (?:clear|transparent|see through|see thru)|invisible)");
+
+    private static final String PERCENT = "(\\d{1,3}|(?:a |one )?hundred|half|(?:zero|five|ten|fifteen|(?:twenty|thirty|forty|fourty|fifty|sixty|seventy|eighty|ninety)(?: five)?))(?: percent| per cent)?",
+            HOW = "(?:transparency|transparent|clearness|clarity|see through|see thru|clear|visibility)", SOLID = "(?:opacity|opaque|frosted|blurry|blurred|blur)";
+    private static final java.util.regex.Pattern
+            EXACT = java.util.regex.Pattern.compile("(?:(?:make|turn|set|put|change|get|keep|bring|move|have|i want|i'd like|let's take|let's go with|go with|take) )?(?:" + GLASS + "(?: s|'s)?(?: (?<a>" + HOW + "|" + SOLID + "))?|(?:the )?(?<b>" + HOW + "|" + SOLID + ")(?: (?:of|for|on) " + GLASS + ")?|(?:it|this|that)(?= .*(?:percent|per cent).*(?:" + HOW + "|" + SOLID + ")))(?: (?:to|at|on|is|be))? " + PERCENT + "(?: (?<c>" + HOW + "|" + SOLID + "))?(?: glass)?"),
+            JUST = java.util.regex.Pattern.compile("(?:(?:make|set|put|i want|let's take|let's go with|go with|take) )?" + PERCENT + " (?<c>transparency|transparent|see through|see thru)(?: (?:for |on |of )?" + GLASS + ")?"),
+            BY = java.util.regex.Pattern.compile("(?:(increase|raise)|decrease|reduce|lower) (?:the )?(?:transparency|clearness|clarity)(?: (?:of|for|on) " + GLASS + ")? by " + PERCENT + "|make " + GLASS + " " + PERCENT + " (?:(clearer|more (?:clear|transparent|see through))|(?:softer|less (?:clear|transparent|see through)))");
+
+    private static int percent(String s) { return s.equals("half") ? 50 : s.endsWith("hundred") ? 100 : s.equals("zero") ? 0 : Fuzzy.number(s.replace("fourty", "forty")); }
+
+    /** t: a sentence, normalized; now: how clear it is. How clear it should be then, or -1 when the sentence isn't about that. */
+    static int clearness(String t, int now) {
+        if (t.length() < 90 && t.matches(".*(?:\\d|hundred|half|zero|five|ten|fifteen|ty\\b).*")) {
+            java.util.regex.Matcher m = BY.matcher(t);
+            if (m.matches()) { boolean up = m.group(1) != null || m.group(4) != null; int n = percent(m.group(2) != null ? m.group(2) : m.group(3)); return n < 0 || n > 100 ? -1 : Math.max(0, Math.min(CLEAREST, now + (up ? n : -n))); }
+            m = EXACT.matcher(t);
+            boolean is = m.matches(), just = !is && (m = JUST.matcher(t)).matches();
+            if (is || just) {
+                String how = String.valueOf(is && m.group("a") != null ? m.group("a") : is && m.group("b") != null ? m.group("b") : m.group("c"));
+                int n = percent(is ? m.group(3) : m.group(1));
+                return n < 0 || n > 100 ? -1 : how.matches(SOLID) ? 100 - n : n;
+            }
+        }
+        if (!t.matches(".*(?:clear|transparen|see th|frost|blur|fogg|cloudy|opa|soft|calm|frost|invisible|clarity).*") || !t.matches(".*(?:glass|island|panel|transparen|blur|opacity|see th|clarity|clearness).*")) return -1;
+        if (FULLY.matcher(t).matches()) return CLEAREST;
+        int by = t.matches(".*\\b(?:much|a lot|lot)\\b.*") ? 25 : t.matches(".*\\b(?:bit|little|slightly|somewhat)\\b.*") ? 5 : 10;
+        if (CLEARER.matcher(t).matches()) return Math.min(CLEAREST, now + by);
+        return SOFTER.matcher(t).matches() ? Math.max(0, now - by) : -1;
+    }
+
+    /** What that is, in words. */
+    static String clear(int c) { return Math.max(0, Math.min(CLEAREST, c)) + " percent see-through"; }
+
     // ------------------------------------------------------------------ what happens
 
     /**

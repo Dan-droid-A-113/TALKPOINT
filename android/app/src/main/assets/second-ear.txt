@@ -1,0 +1,5 @@
+# [feature: second listener] The one this version of the app asks for: Whistle by Cactus Compute, Apache License 2.0, unchanged (https://huggingface.co/Cactus-Compute/whistle).
+file=talkpoint-ear-1.cact
+size=16919407
+sha256=b6e02f048568ac5d01a2042556c658061e699acbc0aa2a1439f52f3d461dffeb
+url=https://github.com/Dan-droid-A-113/talkpoint-updates/releases/download/ear-1/talkpoint-ear-1.cact

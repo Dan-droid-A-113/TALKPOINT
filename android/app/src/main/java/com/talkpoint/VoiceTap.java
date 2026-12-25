@@ -14,6 +14,7 @@ import android.util.Log;
  * anywhere, and is overwritten every few seconds.
  *
  * With "own microphone" on, the recognizer gets its sound from here too (see OwnMic), turned up where it's quiet.
+ * [feature: second listener] Whistle gets the words that weren't clear, in a file of Talkpoint's own that's gone a second later.
  */
 final class VoiceTap implements OwnMic.Sound {
 
@@ -27,11 +28,49 @@ final class VoiceTap implements OwnMic.Sound {
     volatile String problem = "";
     volatile ClickFinder clicks;                // set while two tongue clicks should be noticed
     volatile Runnable onClicks;
+    volatile Runnable onKnock;                  // [feature: keep typing] a click may have begun
+    volatile java.util.function.Consumer<ClickFinder.Click> onClick;     // [feature: keep typing] it was one, and it stood alone
 
     // [feature: own microphone] The same sound turned up, for the recognizer.
     private Louder louder;
     private short[] loud;
     private float level;                        // the loudest moment since level() was last asked
+
+    // [feature: rests in silence] Notices when someone may be beginning to speak. It runs along all the time, so it always knows the room.
+    private VoiceStart start;
+    private boolean rings;                      // something began in the piece that was just taken in
+    private Runnable wake;                      // who wants to know that, once
+    private int ease;                           // how much more willing it has become
+
+    synchronized void watch(boolean on) {
+        if (!on) { start = null; wake = null; }
+        else if (start == null) anew();
+    }
+
+    private void anew() { start = new VoiceStart(); start.ease(ease); }
+
+    /** It watches, and has done so long enough to know the room. */
+    synchronized boolean watches() { return start != null && current != null && start.knows(); }
+
+    /** Runs this once, on the microphone's own thread, when a voice may be beginning or the microphone gives nothing at all any more. */
+    synchronized void wake(Runnable r) { wake = r; rings = false; }
+
+    private synchronized Runnable woken() {
+        if (!rings || wake == null) return null;
+        Runnable w = wake;
+        wake = null;
+        rings = false;
+        return w;
+    }
+
+    /** When the newest thing that may have been a voice began (uptimeMillis), 0 when there was none. */
+    synchronized long voiceBegan() { long ago = start == null ? -1 : start.began(); return ago < 0 ? 0 : writtenAt - ago * 1000 / RATE; }
+
+    /** Whether something that may have been a voice was to be heard after that moment (uptimeMillis). */
+    synchronized boolean voiceSince(long from) { long ago = start == null ? -1 : start.sounded(); return ago >= 0 && writtenAt - ago * 1000 / RATE >= from; }
+
+    /** More willing from now on, because a voice was missed. */
+    synchronized void ease(int steps) { ease = steps; if (start != null) start.ease(steps); }
 
     synchronized void turnUp(boolean on) {
         if (on && louder == null) { louder = new Louder(); if (loud == null) loud = new short[ring.length]; }
@@ -92,6 +131,7 @@ final class VoiceTap implements OwnMic.Sound {
         }
         problem = "";
         written = 0;
+        if (start != null) anew();                  // [feature: rests in silence] what was heard before the microphone went off is long ago
         current = r;
         final AudioRecord rec = r;
         new Thread(() -> read(rec), "talkpoint-voicetap").start();
@@ -107,13 +147,23 @@ final class VoiceTap implements OwnMic.Sound {
             int n = r.read(buf, 0, buf.length);
             if (n < 0) { problem = "microphone error " + n; break; }
             if (!take(r, buf, n, up)) break;
-            ClickFinder f = clicks;
-            Runnable go = onClicks;
-            if (f != null && f.feed(buf, n) && go != null) go.run();
+            Runnable w = woken();                    // [feature: rests in silence]
+            if (w != null) w.run();
+            clicked(buf, n);
         }
         synchronized (this) { if (current == r) current = null; notifyAll(); }
         try { r.stop(); } catch (RuntimeException ignored) {}
         r.release();
+    }
+
+    private void clicked(short[] buf, int n) {
+        ClickFinder f = clicks;
+        if (f == null) return;
+        Runnable two = onClicks, knock = onKnock;
+        java.util.function.Consumer<ClickFinder.Click> one = onClick;
+        if (f.feed(buf, n) && two != null) two.run();
+        if (f.knock() && knock != null) knock.run();
+        if (f.one() && one != null) one.accept(f.newest());
     }
 
     /** Puts a piece of sound where the voice lock and the recognizer find it. False when this source isn't the current one any more. */
@@ -128,6 +178,7 @@ final class VoiceTap implements OwnMic.Sound {
         }
         written += n;
         writtenAt = SystemClock.uptimeMillis();
+        if (start != null) rings = start.feed(buf, n) | start.dead();           // [feature: rests in silence]
         notifyAll();
         return true;
     }
@@ -136,6 +187,7 @@ final class VoiceTap implements OwnMic.Sound {
     synchronized void pretend(java.io.File f, Runnable over) {
         current = f;
         written = 0;
+        if (f.getName().startsWith("still")) anew();                // [feature: rests in silence] a recording with long pauses
         new Thread(() -> {
             short[] buf = new short[RATE / 20], up = new short[buf.length];
             byte[] b = new byte[buf.length * 2];
@@ -149,6 +201,9 @@ final class VoiceTap implements OwnMic.Sound {
                     long w = next - SystemClock.uptimeMillis();
                     if (w > 0) Thread.sleep(w);
                     if (!take(f, buf, buf.length, up)) break;
+                    Runnable r = woken();                    // [feature: rests in silence]
+                    if (r != null) r.run();                  // [feature: rests in silence]
+                    clicked(buf, buf.length);
                 }
             } catch (java.io.IOException | InterruptedException e) { problem = e.toString(); }
             synchronized (this) { if (current == f) current = null; notifyAll(); }
@@ -159,11 +214,14 @@ final class VoiceTap implements OwnMic.Sound {
     synchronized void stop() { current = null; notifyAll(); }
 
     /** The sound from the given time (uptimeMillis) until now, as floats from -1 to 1. */
-    synchronized float[] since(long from) {
-        long ms = Math.max(0, writtenAt - from);
-        int n = (int) Math.min(Math.min(RATE * ms / 1000, written), ring.length);
+    synchronized float[] since(long from) { return between(from, writtenAt); }
+
+    /** The same until another time. [feature: second listener] */
+    synchronized float[] between(long from, long to) {
+        long last = Math.max(0, writtenAt - to) * RATE / 1000, ms = Math.max(0, writtenAt - from);
+        int n = (int) Math.max(0, Math.min(Math.min(RATE * ms / 1000, written), ring.length) - last);
         float[] out = new float[n];
-        long first = written - n;
+        long first = written - last - n;
         for (int i = 0; i < n; i++) out[i] = ring[(int) ((first + i) % ring.length)] / 32768f;
         return out;
     }

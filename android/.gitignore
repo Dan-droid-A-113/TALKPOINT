@@ -52,3 +52,4 @@ __pycache__/
 !/claude-test/needle/*.py
 !/claude-test/needle/*.sh
 /claude-test/needle/venv/
+claude-test/job.lock

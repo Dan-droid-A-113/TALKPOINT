@@ -14,13 +14,14 @@ final class Follow {
 
     static final long KEEP_MS = 60_000;
 
-    private String person = "", setting = "", list = "";
-    private long personAt, settingAt, listAt;
+    private String person = "", setting = "", list = "", zoom = "", remote = "";
+    private long personAt, settingAt, listAt, zoomAt, remoteAt;
+    private boolean remoteUp;
 
     void person(String name, long now) { if (name != null && !name.trim().isEmpty()) { person = name.trim(); personAt = now; } }
     void setting(String name, long now) { setting = name; settingAt = now; }
     void list(String name, long now) { list = name; listAt = now; }
-    void clear() { person = setting = list = ""; }
+    void clear() { person = setting = list = zoom = remote = ""; }
 
     String who(long now) { return !person.isEmpty() && now - personAt < KEEP_MS ? person : ""; }
 
@@ -29,6 +30,13 @@ final class Follow {
         switch (o.kind) {
             case BRIGHTNESS: setting("brightness", now); break;
             case VOLUME: setting(o.who.isEmpty() || o.who.equals("media") ? "volume" : o.who.equals("all") ? "all volumes" : o.who + " volume", now); break;
+            case ZOOM: zoom = o.app.equals("out") || o.app.equals("reset") ? "out" : "in"; zoomAt = now; break;                  // [feature: zoom]
+            case REMOTE: {                                                                                                     // [feature: tv and fan remote]
+                remote = o.app.matches("volup|voldown") ? "volume" : o.app.matches("chup|chdown") ? "channel" : o.app.matches("speed|faster|slower") ? "speed" : "";
+                remoteUp = o.app.matches("volup|chup|speed|faster");
+                remoteAt = now;
+                break;
+            }
             case LIST_ADD: case LIST_REMOVE: case LIST_READ: list(o.app, now); break;
             default:
         }
@@ -65,6 +73,11 @@ final class Follow {
         s = POLITE.matcher(s).replaceFirst("").trim();
         if (s.isEmpty()) return null;
         Matcher m;
+
+        // [feature: tv and fan remote] "TV volume up", then "a bit more" or "too loud".
+        if (fresh(remote, remoteAt, now) && remoteAt >= settingAt && remoteAt >= zoomAt) { String z = RemoteSay.more(Fuzzy.normalize(s), remote, remoteUp); if (z != null) return z; }
+        // [feature: zoom] "more", "too much": what came last counts.
+        if (fresh(zoom, zoomAt, now) && zoomAt >= settingAt && zoomAt >= remoteAt) { String z = ZoomSay.more(Fuzzy.normalize(s), zoom); if (z != null) return z; }
 
         // These name what they're about by themselves.
         if ((m = TOO.matcher(s)).matches()) {

@@ -251,8 +251,19 @@ final class Recorder {
         if (keys || cur.isEmpty() && !shade) return;
         if (shade) shade = false;
         Recording.Step n = newest();
-        if (n != null && n.what == Recording.Do.BACK) { n.n = Math.min(20, n.n + 1); last = now; return; }
+        if (n != null && n.what == Recording.Do.BACK && n.text.isEmpty()) { n.n = Math.min(20, n.n + 1); last = now; return; }
         add(new Recording.Step(Recording.Do.BACK), now);
+    }
+
+    /** Back at an earlier page, however they got there. marks: what tells that page. far: so many pages at most. */
+    void backTo(String marks, int far, long now) {
+        if (marks.isEmpty()) { back(false, now); return; }
+        Recording.Step n = newest();
+        boolean more = n != null && n.what == Recording.Do.BACK;
+        if (!more) add(n = new Recording.Step(Recording.Do.BACK), now);
+        n.text = marks;
+        n.n = Math.max(1, Math.min(6, far + (more ? n.n : 0)));
+        last = now;
     }
 
     void shade(long now) { if (!shade) { add(new Recording.Step(Recording.Do.SHADE), now); shade = true; } }

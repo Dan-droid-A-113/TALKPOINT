@@ -53,7 +53,7 @@ public class ControlsActivity extends Page {
 
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); build(); go(i); }
 
-    @Override protected void onResume() { super.onResume(); TalkService.endExamIfOver(this); tick.post(second); }
+    @Override protected void onResume() { super.onResume(); TalkService.endExamIfOver(this); tick.post(second); if (Whistle.there(this) != ear) build(); }
 
     @Override protected void onPause() { tick.removeCallbacks(second); super.onPause(); }
 
@@ -63,15 +63,19 @@ public class ControlsActivity extends Page {
         if (v != null) scroll.post(() -> scroll.smoothScrollTo(0, Math.max(0, v.getTop() - px(16))));
     }
 
+    private boolean ear;               // the second listener's file was there when this page was made [feature: second listener]
+
     @Override void fill() {
+        ear = Whistle.there(this);
         add(text("Controls", 28, INK, true), 0);
         state();
         silence();
+        island();
         assistant();
         model();
         ultra();
-        island();
         recordings();
+        remotes();
         switches();
         sentence();
         missed();
@@ -160,16 +164,56 @@ public class ControlsActivity extends Page {
     }
 
     // [feature: glass island]
+    /** What the phone's infrared light is a remote for. Only on phones that have one. [feature: tv and fan remote] */
+    private void remotes() {
+        if (!RemoteControl.there(this) || !Features.on(this, Features.REMOTE)) return;
+        heading("TV and fan", "remote");
+        for (String kind : new String[] {"tv", "fan"}) {
+            String it = kind.equals("tv") ? "TV" : "fan", name = RemoteControl.name(this, kind);
+            add(text(name.isEmpty() ? "No " + it + " paired yet" : "The " + it + " is paired: " + name, 17, INK, false), 10);
+            add(button("Pair " + (name.isEmpty() ? "the " : "another ") + it, false, v -> { if (!TalkService.pair(kind)) toast("Switch Talkpoint on first"); }), 6);
+        }
+        add(text("Switch it on, point the top of the phone at it, and say or tap “Yes” as soon as it reacts. After that: “turn off the TV”, “TV volume up 5”, “channel 205”, “TV mute”, “fan speed 3”, “turn off the fan”.", 14, GRAPHITE, false), 8);
+    }
+
     private void island() {
-        if (!Features.on(this, Features.ISLAND)) return;
-        heading("The circle at the top", "island");
-        add(text("It opens when something is recognised and shrinks again afterwards. A touch of colour says what Talkpoint is doing.", 15, INK, false), 4);
-        state(IslandPlan.Mood.AWAKE, "Awake", "Clear glass, the eye is open");
-        state(IslandPlan.Mood.LISTENING, "Listening", "A touch of blue. The eye opens wider with your voice");
-        state(IslandPlan.Mood.THINKING, "Thinking", "A touch of amber. The eye looks around");
-        state(IslandPlan.Mood.ASLEEP, "Asleep", "Dim, the eye is closed. Say “wake up”");
+        heading("Dynamic island", "island");
+        boolean on = Features.on(this, Features.ISLAND);
+        add(toggle("Dynamic island", on, yes -> { Features.set(this, Features.ISLAND, yes); scroll.post(this::build); }), 6);
+        add(text(on ? "A small circle of clear glass at the top. It opens when something is recognised and shrinks again afterwards. Off: the small black capsule."
+                : "Off, so there's the small black capsule. On: a small circle of clear glass that opens into a panel when something is recognised. Also by saying “turn on the dynamic island”.", 14, GRAPHITE, false), 0);
+        if (!on) return;
+        for (String[] f : Features.ALL) if (ofIsland(f[0])) {
+            add(toggle(f[1], Features.on(this, f[0]), yes -> { Features.set(this, f[0], yes); scroll.post(this::build); }), 10);
+            add(text(f[2], 14, GRAPHITE, false), 0);
+        }
+        boolean colours = !Features.on(this, Features.CLEAR);
+        if (!colours) {
+            final SharedPreferences p = getSharedPreferences(TalkService.PREFS, MODE_PRIVATE);
+            final TextView how = text("The glass is " + IslandPlan.clear(Island.clearness(this)), 17, INK, false);
+            add(how, 14);
+            android.widget.SeekBar bar = new android.widget.SeekBar(this);
+            bar.setMax(IslandPlan.CLEAREST / 5);                                     // in steps of 5 percent
+            bar.setProgress(Math.round(Island.clearness(this) / 5f));
+            bar.setMinimumHeight(px(48));
+            bar.setContentDescription("How see-through the glass is");
+            bar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+                @Override public void onProgressChanged(android.widget.SeekBar b, int now, boolean finger) { if (!finger) return; p.edit().putInt(Island.PREF_CLEAR, 5 * now).apply(); how.setText("The glass is " + IslandPlan.clear(5 * now)); TalkService.clearnessChanged(); }
+                @Override public void onStartTrackingTouch(android.widget.SeekBar b) {}
+                @Override public void onStopTrackingTouch(android.widget.SeekBar b) {}
+            });
+            add(bar, 0);
+            add(text("Haze on the left, nothing but the page on the right. Also by saying “set the glass to 70 percent”, “make the glass clearer” or “make the glass less clear”.", 14, GRAPHITE, false), 0);
+        }
+        state(IslandPlan.Mood.AWAKE, "Awake", "The eye is open");
+        state(IslandPlan.Mood.LISTENING, "Listening", (colours ? "A touch of blue. " : "") + "The eye opens wider with your voice");
+        state(IslandPlan.Mood.THINKING, "Thinking", (colours ? "A touch of amber. " : "") + "The eye looks around");
+        state(IslandPlan.Mood.ASLEEP, "Asleep", "The eye is closed. Say “wake up”");
         add(text("With the microphone off there's no circle.", 14, GRAPHITE, false), 10);
     }
+
+    /** Switches that only mean something while the island is on, so they're next to it. */
+    private static boolean ofIsland(String id) { return id.equals(Features.CLEAR) || id.equals(Features.GLASS) || id.equals(Features.MOVES); }
 
     private void state(IslandPlan.Mood m, String name, String what) {
         LinearLayout r = new LinearLayout(this);
@@ -190,7 +234,9 @@ public class ControlsActivity extends Page {
         heading("Switches", "switches");
         add(text("If a part misbehaves, turn it off here. Nothing else changes.", 15, GRAPHITE, false), 4);
         for (String[] f : Features.ALL) {
-            Switch s = toggle(f[1], Features.on(this, f[0]), on -> { Features.set(this, f[0], on); if (f[0].equals(Features.ISLAND) || f[0].equals(Features.RECORD)) scroll.post(this::build); });
+            if (f[0].equals(Features.EAR) && !Whistle.there(this)) { second(f); continue; }         // [feature: second listener]
+            if (f[0].equals(Features.ISLAND) || ofIsland(f[0])) continue;                            // [feature: glass island] they have a place of their own, above
+            Switch s = toggle(f[1], Features.on(this, f[0]), on -> { Features.set(this, f[0], on); if (f[0].equals(Features.RECORD)) scroll.post(this::build); });
             add(s, 10);
             if (!f[2].isEmpty()) add(text(f[2], 14, GRAPHITE, false), 0);
         }
@@ -199,6 +245,12 @@ public class ControlsActivity extends Page {
         add(text(exact ? "On. “Rewind 30 seconds” goes back exactly that far." : "Without it, “rewind 30 seconds” uses the player's own steps. Android calls this notification access, "
                 + "because that's the only way to see where a song is. Talkpoint leaves as soon as Android connects it, so it never gets your notifications.", 14, GRAPHITE, false), 0);
         if (!exact) add(button("Turn on exact rewind", false, v -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))), 8);
+    }
+
+    /** Its file isn't on this phone yet, so there's nothing to switch on. [feature: second listener] */
+    private void second(String[] f) {
+        add(toggle(f[1], false, on -> { startActivity(new Intent(this, ModelsActivity.class).putExtra("at", "ear")); scroll.post(this::build); }), 10);
+        add(text(f[2], 14, GRAPHITE, false), 0);
     }
 
     // ------------------------------------------------------------------ trying a sentence
@@ -298,6 +350,7 @@ public class ControlsActivity extends Page {
         heading("Microphone", "mic");
         String ear = TalkService.earState(this);
         if (!ear.isEmpty()) add(text(ear, 15, INK, false), 4);
+        if (!TalkService.stillState(this).isEmpty()) add(text(TalkService.stillState(this), 15, INK, false), 4);          // [feature: rests in silence]
         add(text("Every time the microphone went on or off, and why. Nothing you say is written here.", 15, GRAPHITE, false), 4);
         List<String> log = MicLog.read(this, 15);
         TextView t = text(log.isEmpty() ? "Nothing yet" : String.join("\n", log), 14, INK, false);
@@ -331,11 +384,11 @@ public class ControlsActivity extends Page {
     /** Settings worth keeping. Anything not named here (what's scheduled, what was said, this phone's own state) stays out. */
     private static final Set<String> KEEP = new java.util.HashSet<>(Arrays.asList(TalkService.PREF_QUIET, TalkService.PREF_SEGMENTED, TalkService.PREF_READY_BEEP, TalkService.PREF_INDIAN,
             TalkService.PREF_WAKE, TalkService.PREF_SCREEN_OFF, TalkService.PREF_SPEAKER, TalkService.PREF_SMS, TalkService.PREF_AUTO_SEND, Asker.PREF_ASK_CALL, Writer.PREF_CLICKS, Speed.PREF_SHOW, "class_week", "off_features"));
-    private static final String[] STORES = {"notes", "spoken_shortcuts", "learned_names", "learned_fixes", "my_details", Important.STORE, "recordings"};
+    private static final String[] STORES = {"notes", "spoken_shortcuts", "learned_names", "learned_fixes", "my_details", Important.STORE, "recordings", LearnedWords.STORE};
 
     private void backup() {
         heading("Backup", "backup");
-        add(text("One small file with your settings, timetable, notes, lists, shortcuts, learned names and saved details. It isn't locked, so keep it somewhere private. "
+        add(text("One small file with your settings, timetable, notes, lists, shortcuts, learned names and words, and saved details. It isn't locked, so keep it somewhere private. "
                 + "Voices, history and scheduled messages stay out.", 15, GRAPHITE, false), 4);
         add(button("Save a backup", true, v -> pick(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain")
                 .putExtra(Intent.EXTRA_TITLE, "Talkpoint backup " + new java.text.SimpleDateFormat("d MMM yyyy", Locale.ENGLISH).format(new java.util.Date()) + ".txt"), SAVE)), 12);
@@ -399,7 +452,7 @@ public class ControlsActivity extends Page {
             found = Backup.read(new String(all.toByteArray(), StandardCharsets.UTF_8));
         } catch (IOException | RuntimeException e) { toast(e.getMessage() == null ? "Couldn't read that file" : e.getMessage()); return; }
         StringBuilder what = new StringBuilder();
-        String[][] names = {{TalkService.PREFS, "settings and timetable"}, {"notes", "notes and lists"}, {"spoken_shortcuts", "shortcuts"}, {"learned_names", "learned names"}, {"learned_fixes", "learned corrections"}, {"my_details", "saved details"}, {Important.STORE, "important people"}, {"recordings", "recorded actions"}};
+        String[][] names = {{TalkService.PREFS, "settings and timetable"}, {"notes", "notes and lists"}, {"spoken_shortcuts", "shortcuts"}, {"learned_names", "learned names"}, {"learned_fixes", "learned corrections"}, {"my_details", "saved details"}, {Important.STORE, "important people"}, {"recordings", "recorded actions"}, {LearnedWords.STORE, "learned words"}};
         for (String[] n : names) if (found.containsKey(n[0]) && !found.get(n[0]).isEmpty()) what.append("• ").append(found.get(n[0]).size()).append(' ').append(n[1]).append('\n');
         new AlertDialog.Builder(this).setTitle("Restore this backup?").setMessage(what + "\nThese replace what's in Talkpoint now. You can undo it here afterwards.")
                 .setPositiveButton("Restore", (d, w) -> {

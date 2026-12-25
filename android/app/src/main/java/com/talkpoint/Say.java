@@ -63,6 +63,11 @@ final class Say {
             case CLOSE_APP: return "Close " + (o.app.equals("this") ? "this app" : o.app);
             case RECORD_FORGET: return "Delete the recording “" + o.text + "”";
             case RECORD_NAME: return "Call the recording “" + o.who + "” “" + o.text + "”";
+            // [feature: look at the screen]
+            case LOOK: return "Look at the screen" + (o.app.equals("find") ? " for “" + o.text + "”" : o.app.equals("ask") ? " and answer: " + o.text : o.text.isEmpty() ? ", say what's there and put numbers on it" : ", then: " + o.text);
+            case REMOTE: return RemoteSay.plain(o);                                                     // [feature: tv and fan remote]
+            case ZOOM: return ZoomSay.plain(o);                                                         // [feature: zoom]
+            case PICK: return PickSay.plain(o);                                                         // [feature: select several]
             case NOTHING: return "Nothing. It understood that you don't want something done";
             default: return o.toString();
         }

@@ -42,18 +42,15 @@ doesn't install it over one from the update page.
    - **Allow restricted settings** matters on Android 13 and later. Apps
      installed from a file can't be turned on in Accessibility until you go to
      *App info > ⋮ > Allow restricted settings*.
-3. A small glass circle appears at the top in the middle, just under the status
-   bar. Its eye opens wider while you talk: it is hearing you. When it
-   recognises something, the circle opens into a big panel with your words and
-   the answer, and shrinks again afterwards.
+3. A small black capsule at the top says what Talkpoint heard and did. For
+   the glass one say `turn on the dynamic island`: a small circle of clear
+   glass that opens into a panel when something is recognised, and shrinks
+   again afterwards. `set the glass to 70 percent` makes it more see-through.
+   `go back to the capsule` ends it.
 
-| The circle | Talkpoint is |
-|---|---|
-| Clear, the eye is open | awake |
-| A touch of blue | listening |
-| A touch of amber, the eye looks around | thinking |
-| Dim, the eye is closed | asleep. Say `wake up` |
-| Not there | not listening, the microphone is off |
+The circle has an eye. It's open while Talkpoint is awake, opens wider with
+your voice, looks around while it's thinking, and is closed when it's asleep
+(`wake up`). With the microphone off there's no circle.
 
 Swipe the panel up to stop what's happening, tap it to put it away, hold it to
 silence everything.
@@ -69,7 +66,11 @@ silence everything.
 | `show cursor`, `up`, `left a bit`, `down a lot`, `tap` | Aim by hand |
 | `scroll down`, `scroll up a lot`, `swipe left` | Scrolls where the cursor is, or the middle |
 | `go back`, `go home`, `recent apps`, `notifications`, `quick settings` | System buttons |
-| `type see you at five`, `delete last word`, `clear text`, `send` | Typing into the text box |
+| `type see you at five`, `delete last word`, `clear text`, `send` | Typing into the text box. After `type…` just talk on, whole paragraphs. One tongue click or `stop typing` ends it |
+| `zoom in`, `zoom out a lot`, `zoom in on the top left`, then `more` or `too much` | Photos, maps, web pages |
+| `select the last 5 messages`, `select the latest 3 photos`, `select the videos`, `two more`, `forward them to Dad` | Selects them one by one, and asks before anything is sent or deleted |
+| `look at the screen` | Says what's there and puts numbers on it, also on what Android doesn't list |
+| `pair the TV`, `pair the fan`, then `TV volume up 5`, `channel 205`, `turn off the TV`, `fan speed 3` | On phones with an infrared light: the phone is the remote |
 | `answer call`, `hang up`, `volume up`, `lock phone`, `take screenshot` | Phone |
 | `help`, `go to sleep`, `wake up`, `cancel` | Listening |
 | `record action`, do it once, `stop recording and call it the usual` | Remembers what you did, step by step |
@@ -91,10 +92,15 @@ silence everything.
   white only, low opacity, with a thin dark halo on each white line so it reads
   on light and dark apps.
 - `Island.java`: the glass circle at the top and the panel it opens into.
+  `Lens.java` bends the page at its edge.
 - `Locked.java`: while the phone is locked, only harmless commands work.
 - `RecordMode.java`: records what you do and does it again. It remembers what a
   button is called and what's around it, not where it was, so it finds it again
   when the page has changed (`Scene.java`, `Replay.java`).
+- `RemoteControl.java`: the infrared light. `assets/remotes.txt` has the codes
+  of 65 TVs and 29 fans.
+- What comes from others, and under which licence, is in
+  `app/src/main/assets/licences.txt`.
 
 ## Known limits (test these first)
 

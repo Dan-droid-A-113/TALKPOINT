@@ -32,6 +32,9 @@
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <!-- Brightness by percent. Android asks the person first, on its own screen. -->
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+    <!-- "Turn on the TV", "fan speed 3": the infrared light that some phones have, as a remote control. -->
+    <uses-permission android:name="android.permission.TRANSMIT_IR" />
+    <uses-feature android:name="android.hardware.consumerir" android:required="false" />
     <!-- Lets only Talkpoint's own notification button turn it off (older Android versions). -->
     <permission android:name="com.talkpoint.voice.permission.SHUTDOWN" android:protectionLevel="signature" />
     <uses-permission android:name="com.talkpoint.voice.permission.SHUTDOWN" />
@@ -62,6 +65,8 @@
         <!-- Lets the on-device AI model use the graphics chip where the phone allows it. -->
         <uses-native-library android:name="libOpenCL.so" android:required="false" />
         <uses-native-library android:name="libvndksupport.so" android:required="false" />
+        <!-- Off, except in a test build (app/build.gradle). -->
+        <profileable android:shell="${profileable}" tools:targetApi="29" />
 
         <activity
             android:name=".MainActivity"

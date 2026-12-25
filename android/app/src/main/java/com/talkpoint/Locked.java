@@ -32,7 +32,10 @@ final class Locked {
         if (o == null) return OneShot.everyday(said) || screen.test(said);              // everyday: the torch, timers and alarms
         switch (o.kind) {
             case MEDIA: case SEEK: case VOLUME: case RINGER: case BRIGHTNESS: case PANIC: case INFO: case REMIND: case NOTHING: return true;
+            case ZOOM: return true;                                                      // [feature: zoom]
+            case REMOTE: return !o.app.equals("pair") && !o.app.equals("forget");        // [feature: tv and fan remote] anybody in the room could press those buttons too
             case CALL: return help(o.who, true) != null;
+            case RECORD_STOP: return o.text.isEmpty();                                   // [feature: record action] it may end there, but a name waits: another recording could have it
             case AGAIN: return fine(last, null, screen, w, deep + 1);
             case STEPS:
                 if (o.steps == null || o.steps.isEmpty()) return false;

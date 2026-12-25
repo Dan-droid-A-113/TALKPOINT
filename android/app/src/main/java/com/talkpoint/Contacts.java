@@ -75,6 +75,9 @@ final class Contacts {
 
     static boolean ready() { return !all.isEmpty(); }
 
+    /** Everyone's names, to compare them by sound. [feature: second listener] */
+    static List<Names.Entry> entries() { return entries; }
+
     static boolean stale() { return loadedAt == 0 || SystemClock.elapsedRealtime() - loadedAt > 10 * 60_000; }
 
     /** Reads the contacts. Not for the main thread. */

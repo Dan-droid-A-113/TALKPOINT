@@ -10,7 +10,6 @@ import android.content.pm.PackageManager;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
-import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
@@ -224,6 +223,17 @@ public class MainActivity extends Activity {
         add(controls, 12);
         add(text("Silence everything, switch parts off, try a sentence, speed, microphone log and backup.", 15, GRAPHITE, false), 4);
 
+        // [feature: glass island] It's only there for who asks for it, so the switch is on the first page.
+        Switch dynamic = new Switch(this);
+        dynamic.setText("Dynamic island");
+        dynamic.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        dynamic.setTextColor(INK);
+        dynamic.setTypeface(Letters.page(this, 17, false));
+        dynamic.setChecked(Features.on(this, Features.ISLAND));
+        dynamic.setOnCheckedChangeListener((CompoundButton bt, boolean c) -> Features.set(this, Features.ISLAND, c));
+        add(dynamic, 16);
+        add(text("On: a small circle of clear glass at the top that opens into a panel. Off: the small black capsule.", 15, GRAPHITE, false), 4);
+
         updateBox = new LinearLayout(this);
         updateBox.setOrientation(LinearLayout.VERTICAL);
         add(updateBox, 12);
@@ -257,6 +267,7 @@ public class MainActivity extends Activity {
                 "Optional, but faster and works without internet. In Settings, search “offline speech” or “speech recognition” and download your language.",
                 false, "Open Settings",
                 v -> openSpeechSettings());
+        if (!Whistle.there(this) && Whistle.offer(this) != null) add(link("Numbers or names misheard? Get the second listener, " + Models.gb(Whistle.offer(this).size), v -> startActivity(new Intent(this, ModelsActivity.class).putExtra("at", "ear"))), 0);       // [feature: second listener]
         // [feature: Needle]
         Models.Offer ai = Models.small(this);
         String going = ai == null ? "" : Models.progress(this, ai), much = ai == null ? "" : Models.gb(ai.size);
@@ -352,6 +363,7 @@ public class MainActivity extends Activity {
         quiet.setText("Silence the listening beep");
         quiet.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
         quiet.setTextColor(INK);
+        quiet.setTypeface(Letters.page(this, 17, false));
         quiet.setChecked(prefs.getBoolean(TalkService.PREF_QUIET, false));
         quiet.setOnCheckedChangeListener((CompoundButton bt, boolean c) ->
                 prefs.edit().putBoolean(TalkService.PREF_QUIET, c).apply());
@@ -363,6 +375,7 @@ public class MainActivity extends Activity {
         indian.setText("Understand Indian English");
         indian.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
         indian.setTextColor(INK);
+        indian.setTypeface(Letters.page(this, 17, false));
         indian.setChecked(TalkService.wantsIndian(this));
         indian.setOnCheckedChangeListener((CompoundButton bt, boolean c) ->
                 prefs.edit().putBoolean(TalkService.PREF_INDIAN, c).apply());
@@ -377,6 +390,7 @@ public class MainActivity extends Activity {
         beep.setText("Beep when ready for the next command");
         beep.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
         beep.setTextColor(INK);
+        beep.setTypeface(Letters.page(this, 17, false));
         beep.setChecked(prefs.getBoolean(TalkService.PREF_READY_BEEP, true));
         beep.setOnCheckedChangeListener((CompoundButton bt, boolean c) ->
                 prefs.edit().putBoolean(TalkService.PREF_READY_BEEP, c).apply());
@@ -388,6 +402,7 @@ public class MainActivity extends Activity {
         pause.setText("Pause the microphone");
         pause.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
         pause.setTextColor(INK);
+        pause.setTypeface(Letters.page(this, 17, false));
         pause.setChecked(TalkService.paused(this));
         pause.setOnCheckedChangeListener((CompoundButton bt, boolean c) -> TalkService.setPaused(this, c));
         add(pause, 20);
@@ -398,6 +413,7 @@ public class MainActivity extends Activity {
         wake.setText("Only act after “Talkpoint”");
         wake.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
         wake.setTextColor(INK);
+        wake.setTypeface(Letters.page(this, 17, false));
         wake.setChecked(TalkService.wakeOn(this));
         wake.setOnCheckedChangeListener((CompoundButton bt, boolean c) ->
                 prefs.edit().putBoolean(TalkService.PREF_WAKE, c).apply());
@@ -409,6 +425,7 @@ public class MainActivity extends Activity {
         dark.setText("Listen when the screen is off");
         dark.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
         dark.setTextColor(INK);
+        dark.setTypeface(Letters.page(this, 17, false));
         dark.setChecked(prefs.getBoolean(TalkService.PREF_SCREEN_OFF, false));
         dark.setOnCheckedChangeListener((CompoundButton bt, boolean c) ->
                 prefs.edit().putBoolean(TalkService.PREF_SCREEN_OFF, c).apply());
@@ -420,6 +437,7 @@ public class MainActivity extends Activity {
         aloud.setText("Speak on the phone's speaker");
         aloud.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
         aloud.setTextColor(INK);
+        aloud.setTypeface(Letters.page(this, 17, false));
         aloud.setChecked(prefs.getBoolean(TalkService.PREF_SPEAKER, false));
         aloud.setOnCheckedChangeListener((CompoundButton bt, boolean c) ->
                 prefs.edit().putBoolean(TalkService.PREF_SPEAKER, c).apply());
@@ -431,6 +449,7 @@ public class MainActivity extends Activity {
         sms.setText("SMS drafts");
         sms.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
         sms.setTextColor(INK);
+        sms.setTypeface(Letters.page(this, 17, false));
         sms.setChecked(prefs.getBoolean(TalkService.PREF_SMS, true));
         sms.setOnCheckedChangeListener((CompoundButton bt, boolean c) ->
                 prefs.edit().putBoolean(TalkService.PREF_SMS, c).apply());
@@ -441,6 +460,7 @@ public class MainActivity extends Activity {
         auto.setText("Send messages without asking again");
         auto.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
         auto.setTextColor(INK);
+        auto.setTypeface(Letters.page(this, 17, false));
         auto.setChecked(prefs.getBoolean(TalkService.PREF_AUTO_SEND, true));
         auto.setOnCheckedChangeListener((CompoundButton bt, boolean c) ->
                 prefs.edit().putBoolean(TalkService.PREF_AUTO_SEND, c).apply());
@@ -452,6 +472,7 @@ public class MainActivity extends Activity {
         sure.setText("Ask before calling");
         sure.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
         sure.setTextColor(INK);
+        sure.setTypeface(Letters.page(this, 17, false));
         sure.setChecked(prefs.getBoolean(Asker.PREF_ASK_CALL, true));
         sure.setOnCheckedChangeListener((CompoundButton bt, boolean c) ->
                 prefs.edit().putBoolean(Asker.PREF_ASK_CALL, c).apply());
@@ -464,6 +485,7 @@ public class MainActivity extends Activity {
             seg.setText("Fast continuous listening");
             seg.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
             seg.setTextColor(INK);
+            seg.setTypeface(Letters.page(this, 17, false));
             seg.setChecked(prefs.getBoolean(TalkService.PREF_SEGMENTED, false));
             seg.setOnCheckedChangeListener((CompoundButton bt, boolean c) ->
                     prefs.edit().putBoolean(TalkService.PREF_SEGMENTED, c).apply());
@@ -565,7 +587,7 @@ public class MainActivity extends Activity {
         t.setText(s);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         t.setTextColor(color);
-        t.setTypeface(Typeface.create(bold ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
+        t.setTypeface(Letters.page(this, sp, bold));
         t.setLineSpacing(0, 1.3f);
         return t;
     }

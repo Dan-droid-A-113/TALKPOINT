@@ -8,7 +8,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.PowerManager;
+import android.os.SystemClock;
 import android.util.Log;
 import android.view.View;
 import android.view.Window;
@@ -17,16 +17,15 @@ import android.view.accessibility.AccessibilityWindowInfo;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 /**
- * What makes the glass frosted: the app behind the panel, blurred.
+ * What's behind the glass: a picture of the app, nearly sharp for the edge of clear glass and softened behind the words, or all of it blurred for frosted glass.
  *
  * Android 12 and later can do that by itself, live, for a window. That window is here: it lies under the island, has the shape
  * of the open panel and holds nothing. Phones that can't (or have it switched off) get one picture of the app instead, softened
  * until nothing in it can be read. It stays in memory, goes nowhere, and is thrown away when the panel closes. In battery
- * saver, and in apps that forbid pictures, the glass is just denser.
+ * saver Android blurs nothing, so it's the one picture then as well. In apps that forbid pictures the glass is just denser.
  *
  * [feature: glass island]
  */
@@ -41,6 +40,9 @@ final class Frost {
     private static final ExecutorService WORK = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "talkpoint-frost"); t.setDaemon(true); return t; });
 
     private boolean on;                     // its switch
+    private volatile boolean edged = true, night = true;     // the glass is clear at its edge; the words on it are white
+    private volatile boolean turns, phone = true;            // the words may change with the page; the phone's theme is dark
+    volatile float pale = 0.5f;                              // how much of the haze lies over the page, 0 to 1
     private boolean can;                    // Android blurs what's behind a window, right now
     private Consumer<Boolean> told;
     private Dialog pane;
@@ -89,20 +91,46 @@ final class Frost {
         Window w = pane.getWindow();
         GradientDrawable shape = new GradientDrawable();          // Android takes the round corners of the blur from this
         shape.setColor(0x03808080);
-        shape.setCornerRadius(ROUND * dp);
+        int in = edged ? Math.round(IslandFace.RIM * dp) : 0;
+        shape.setCornerRadius(ROUND * dp - in);
         w.setBackgroundDrawable(shape);
         WindowManager.LayoutParams p = w.getAttributes();
-        p.x = whole.left;
-        p.y = whole.top;
-        p.width = whole.width();
-        p.height = whole.height();
+        p.x = whole.left + in;
+        p.y = whole.top + in;
+        p.width = whole.width() - 2 * in;
+        p.height = whole.height() - 2 * in;
         w.setAttributes(p);
     }
 
     void wanted(boolean yes) { on = yes; }
 
-    /** There's a real blur, or there will be. */
-    boolean live() { return on && can && pane != null; }
+    private volatile int light = -1;
+
+    /** How bright the page in the last picture was behind the panel, 0 to 255, or -1. */
+    int light() { return light; }
+
+    /** edged: clear at its edge, so what's behind is only softened further in, and is as dark or as light as the words need it. night: they're white. */
+    void look(boolean edged, boolean night) { this.edged = edged; this.night = night; }
+
+    /** Whether the next picture may say what colour the words get, for example because another app has come to the front. phone: its theme is dark. */
+    void turns(boolean yes, boolean phone) { turns = yes; this.phone = phone; }
+
+    /** The last picture was made for white words. */
+    boolean night() { return night; }
+
+    /** There's a real blur, or there will be. Clear glass isn't blurred: it bends the page at its edge, and for that it needs a picture of it. */
+    boolean live() { return on && can && pane != null && !edged; }
+
+    /** Nothing will ever be seen through it: Android is too old for a picture, or the switch is off. */
+    boolean blind() { return !live() && (!on || Build.VERSION.SDK_INT < 34); }
+
+    /** What's behind the glass: nearly sharp (null for frosted glass), softened, and where on the screen that is. night: white words can be read on it, and dark ones otherwise. */
+    static final class Page {
+        final Bitmap near, soft;
+        final Rect at;
+        final boolean night;
+        Page(Bitmap near, Bitmap soft, Rect at, boolean night) { this.near = near; this.soft = soft; this.at = at; this.night = night; }
+    }
 
     float much() { return much; }
 
@@ -126,39 +154,78 @@ final class Frost {
     /** The panel is closed. */
     void done() { asked = false; round++; }
 
-    /** A softened picture of the app in front, without Talkpoint's own windows. */
-    void picture(Rect want, BiConsumer<Bitmap, Rect> then) {
+    /** A picture of the app in front, without Talkpoint's own windows. then gets null when there's none to be had, for example in an app that forbids it. */
+    void picture(Rect want, Consumer<Page> then) {
         if (!on || live() || Build.VERSION.SDK_INT < 34) return;
         asked = true;
-        if (s.getSystemService(PowerManager.class).isPowerSaveMode()) return;
         final int mine = ++round;
-        WORK.execute(() -> { try { take(new Rect(want), mine, 2, then); } catch (RuntimeException e) { Log.i(TalkService.TAG, "glass: no picture, " + e); } });
+        WORK.execute(() -> { try { take(new Rect(want), mine, 2, then); } catch (RuntimeException e) { Log.i(TalkService.TAG, "glass: no picture, " + e); tell(mine, null, then); } });
     }
 
-    private void take(Rect want, int mine, int tries, BiConsumer<Bitmap, Rect> then) {
+    private void tell(int mine, Page p, Consumer<Page> then) { main.post(() -> { if (mine == round) then.accept(p); }); }
+
+    private void take(Rect want, int mine, int tries, Consumer<Page> then) {
         if (Build.VERSION.SDK_INT < 34 || mine != round) return;
         AccessibilityWindowInfo w = s.frontWindow();
-        if (w == null) return;
+        if (w == null) { tell(mine, null, then); return; }
+        final long began = SystemClock.elapsedRealtimeNanos();
         final Rect app = new Rect();
         w.getBoundsInScreen(app);
         s.takeScreenshotOfWindow(w.getId(), WORK, new AccessibilityService.TakeScreenshotCallback() {
             @Override public void onSuccess(AccessibilityService.ScreenshotResult r) {
+                final long got = SystemClock.elapsedRealtimeNanos();
                 final Rect part = new Rect(want);
-                Bitmap soft = null;
+                Page p = null;
                 try (android.hardware.HardwareBuffer b = r.getHardwareBuffer()) {
-                    if (mine == round) soft = soften(Bitmap.wrapHardwareBuffer(b, r.getColorSpace()), app, part);
+                    if (mine != round) return;
+                    p = soften(Bitmap.wrapHardwareBuffer(b, r.getColorSpace()), app, part);
                 } catch (RuntimeException e) { Log.i(TalkService.TAG, "glass: " + e); }
-                final Bitmap done = soft;
-                if (done != null) main.post(() -> { if (mine == round) then.accept(done, part); });
+                if (TestRun.on()) Log.i(TalkService.TAG, "GLASS picture after " + (got - began) / 1_000_000 + " ms, made in " + (SystemClock.elapsedRealtimeNanos() - got) / 1_000_000 + " ms" + (p == null ? ", nothing" : ", brightness " + light + (p.night ? ", white words" : ", dark words")));
+                tell(mine, p, then);
             }
             @Override public void onFailure(int code) {
                 if (code == TOO_SOON && tries > 0) main.postDelayed(() -> WORK.execute(() -> take(want, mine, tries - 1, then)), 350);
+                else { if (TestRun.on()) Log.i(TalkService.TAG, "GLASS no picture, " + code); tell(mine, null, then); }
             }
         });
     }
 
-    /** The part of the app that lies behind the panel, as a tiny soft picture. part becomes where that is on the screen. */
-    private Bitmap soften(Bitmap hard, Rect app, Rect part) {
+    /** How bright the page is there, 0 to 255, for the small circle: its sign has to be seen on it. One small look, nothing of it is kept. then isn't called when there's no picture to be had. */
+    void bright(Rect where, java.util.function.IntConsumer then) {
+        if (!on || Build.VERSION.SDK_INT < 34) return;
+        final Rect want = new Rect(where);
+        WORK.execute(() -> {
+            try {
+                AccessibilityWindowInfo w = s.frontWindow();
+                if (w == null) return;
+                final Rect app = new Rect();
+                w.getBoundsInScreen(app);
+                if (!want.intersect(app)) return;
+                s.takeScreenshotOfWindow(w.getId(), WORK, new AccessibilityService.TakeScreenshotCallback() {
+                    @Override public void onSuccess(AccessibilityService.ScreenshotResult r) {
+                        try (android.hardware.HardwareBuffer b = r.getHardwareBuffer()) {
+                            Bitmap hard = Bitmap.wrapHardwareBuffer(b, r.getColorSpace());
+                            if (hard == null) return;
+                            int x = want.left - app.left, y = want.top - app.top, w = Math.min(want.width(), hard.getWidth() - x), h = Math.min(want.height(), hard.getHeight() - y);
+                            if (w < 8 || h < 8) return;
+                            Bitmap all = hard.copy(Bitmap.Config.ARGB_8888, false);
+                            hard.recycle();
+                            if (all == null) return;
+                            int[] px = new int[w * h];
+                            all.getPixels(px, 0, w, x, y, w, h);                 // only the small piece behind the circle
+                            all.recycle();
+                            final int l = FrostMath.light(px);
+                            main.post(() -> then.accept(l));
+                        } catch (RuntimeException e) { Log.i(TalkService.TAG, "glass: " + e); }
+                    }
+                    @Override public void onFailure(int code) {}
+                });
+            } catch (RuntimeException e) { Log.i(TalkService.TAG, "glass: " + e); }
+        });
+    }
+
+    /** The part of the app that lies behind the panel. part becomes where that is on the screen. */
+    private Page soften(Bitmap hard, Rect app, Rect part) {
         if (hard == null || !part.intersect(app)) return null;
         int x = part.left - app.left, y = part.top - app.top, w = Math.min(part.width(), hard.getWidth() - x), h = Math.min(part.height(), hard.getHeight() - y);
         if (w < 40 || h < 40) return null;
@@ -168,9 +235,25 @@ final class Frost {
         int[] px = new int[w * h];
         all.getPixels(px, 0, w, x, y, w, h);
         all.recycle();
+        boolean clear = edged;
         int cols = Math.max(2, Math.round(w / (CELL * dp))), rows = Math.max(2, Math.round(h / (CELL * dp)));
-        return Bitmap.createBitmap(FrostMath.soften(px, w, h, cols, rows), cols, rows, Bitmap.Config.ARGB_8888);
+        if (!clear) { int[] soft = FrostMath.soften(px, w, h, cols, rows); light = FrostMath.light(soft); return new Page(null, Bitmap.createBitmap(soft, cols, rows, Bitmap.Config.ARGB_8888), part, night); }
+        light = FrostMath.light(FrostMath.small(px, w, h, cols, rows));
+        boolean white = night;
+        int[] haze = null;
+        if (turns) {
+            int[] forDark = haze(px, w, h, cols, rows, false), forWhite = haze(px, w, h, cols, rows, true);
+            white = FrostMath.white(px, w, h, forDark, forWhite, cols, rows, pale, FrostMath.night(light, phone));
+            light = white ? Math.min(light, 90) : Math.max(light, 140);          // so that this app begins with the right colour next time
+            haze = white ? forWhite : forDark;
+            night = white;
+        }
+        if (haze == null) haze = haze(px, w, h, cols, rows, white);
+        int nw = (w + 1) / 2, nh = (h + 1) / 2;
+        return new Page(Bitmap.createBitmap(FrostMath.near(px, w, h, nw, nh), nw, nh, Bitmap.Config.ARGB_8888), Bitmap.createBitmap(haze, cols, rows, Bitmap.Config.ARGB_8888), part, white);
     }
+
+    private static int[] haze(int[] px, int w, int h, int cols, int rows, boolean white) { return FrostMath.haze(FrostMath.readable(FrostMath.ground(px, w, h, cols, rows, white), white), cols, rows); }
 
     void remove() {
         round++;

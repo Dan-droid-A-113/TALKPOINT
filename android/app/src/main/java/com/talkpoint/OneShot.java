@@ -20,8 +20,12 @@ final class OneShot {
         MESSAGE, SMS, CHAT, CALL, SEARCH, PLAY, NAVIGATE, NEARBY, RIDE, MEDIA, VOLUME, RINGER, INFO,
         ASSISTANT,                                                                            // [feature: digital assistant]
         REMIND, PHOTO, SITE, CLOSE_APPS, CLEAR_NOTIFICATIONS, SWITCH, TYPE_SEND, READ, STEPS, TEACH, FORGET, LIST, AGAIN,
+        PICK,                                                                                 // [feature: select several]
         CLASS, UNDO, HISTORY, LATER, LATER_CLEAR, NOTE, NOTES, LIST_ADD, LIST_REMOVE, LIST_READ, LIST_CLEAR, BRIGHTNESS, LAST_MESSAGE,
         SEEK, PANIC, IMPORTANT, FEATURE, WRONG, CONTROLS, NOTHING,
+        LOOK,                                                                                 // [feature: look at the screen]
+        ZOOM,                                                                                 // [feature: zoom]
+        REMOTE,                                                                               // [feature: tv and fan remote]
         RECORD, RECORD_STOP, REPLAY, RECORDINGS, RECORD_FORGET, RECORD_NAME, CLOSE_APP        // [feature: record action]
     }
 
@@ -35,6 +39,10 @@ final class OneShot {
         default boolean recording() { return false; }                       // what the person does is being recorded right now
         default boolean called() { return false; }                          // it was said with "Talkpoint" in front
         default String recorded(String name, boolean sure) { return null; } // the recording that's meant, or null. name null: any at all
+        default boolean picked() { return false; }                          // [feature: select several] something is selected on the screen right now, so "them" means those
+        default boolean infrared() { return false; }                        // [feature: tv and fan remote] the phone has an infrared light and may use it
+        default String remotes() { return ""; }                             // [feature: tv and fan remote] what's paired: "tv", "fan" or "tv fan"
+        default boolean picks() { return false; }                           // [feature: select several] whoever asks can select things. Until then these sentences mean what they did before
     }
 
     final Kind kind;
@@ -43,6 +51,7 @@ final class OneShot {
     String app = "";       // app, or a detail ("video", "whatsapp", "pause")
     int n = -1, hour = -1, minute = 0, endHour = -1, endMinute = 0;
     boolean on;
+    String from = "", end = "";      // [feature: select several] the chat they're in, and which of them: "latest" or "first"
     List<String> steps = new ArrayList<>();
 
     OneShot(Kind k) { kind = k; }
@@ -52,6 +61,7 @@ final class OneShot {
                 + (app.isEmpty() ? "" : " app=" + app) + (n < 0 ? "" : " n=" + n)
                 + (hour < 0 ? "" : " at=" + hour + ":" + (minute < 10 ? "0" : "") + minute)
                 + (endHour < 0 ? "" : " to=" + endHour + ":" + (endMinute < 10 ? "0" : "") + endMinute)
+                + (from.isEmpty() ? "" : " from=" + from) + (end.isEmpty() ? "" : " end=" + end)                  // [feature: select several]
                 + (kind == Kind.SWITCH || kind == Kind.IMPORTANT || kind == Kind.FEATURE ? " on=" + on : "") + (steps.isEmpty() ? "" : " steps=" + steps);
     }
 
@@ -78,6 +88,9 @@ final class OneShot {
         String a = ALIAS.get(s);
         return a != null ? a : w.app(s);
     }
+
+    /** An app's name as people say it, whether it's installed or not. [feature: learned words] */
+    static boolean appWord(String s) { return ALIAS.containsKey(s); }
 
     /** Splits "youtube corridor crew" into the app and the rest. Null if it doesn't start with an app. */
     private static String[] appFirst(String s, World w) {
@@ -196,6 +209,11 @@ final class OneShot {
             if ((o = shortcuts(s1, t, w)) != null) return o;
             if ((o = nothing(s1, t, w)) != null) return o;
         }
+        OneShot some = w.picks() ? PickSay.parse(s1, t, w) : null;      // [feature: select several] before "send … to Dad" can be a message
+        if (some != null) return some;                                  // [feature: select several]
+        { OneShot look = LookSay.parse(s1, t, w); if (look != null) return look; }       // [feature: look at the screen]
+        { OneShot zoom = ZoomSay.parse(t); if (zoom != null) return zoom; }                    // [feature: zoom]
+        { OneShot far = RemoteSay.parse(t, w); if (far != null) return far; }                  // [feature: tv and fan remote]
         OneShot o = later(s1, w);
         if (o != null) return o;
         if ((o = message(s1, w)) != null) return o;
@@ -414,6 +432,27 @@ final class OneShot {
                 || is(t, "(open|show|change|choose|pick|select|switch) (the |my |your )?(ai )?models?( screen| settings| list)?|(the |my )?ai models?( screen| settings| list)?|(use|try) (another|a different) (ai )?model|(find|look for|scan for|search for) (ai |new |ai )models|(try|test) (a )?sentences?|(make|save|create|take) (a |my )?backup|back up (talkpoint|my (talkpoint|data|settings))|restore (a |my |the )?backup")) {
             o = new OneShot(Kind.CONTROLS);
             o.app = t.contains("model") ? "model" : t.contains("back") ? "backup" : t.contains("sentence") && !t.contains("missed") ? "try" : t.contains("missed") ? "missed" : t.contains("log") ? "mic" : t.contains("speed") ? "speed" : "";
+            return o;
+        }
+        // [feature: glass island] "Turn on the dynamic island", "go back to the capsule"
+        if ((m = p("^(?:(?:(?:turn|switch) (on|off)|(enable|disable)|(show|use|bring back|start|activate|give me|go back to|switch to|change to)|(hide|remove|stop|close|get rid of|deactivate)) (?:the |my |a |your )?(?:(?:dynamic|dynamics|dynamite|dynamo) (?:island|islands|ireland|highland)|glass island|(?:clear |liquid )?glass circle)"
+                + "|(?:turn|switch) (?:the |my )?(?:dynamic|glass) island (on|off)|(?:the |my )?(?:dynamic|glass) island (on|off))(?: feature| switch| mode| notification| widget)?$").matcher(t)).matches()) {
+            o = new OneShot(Kind.FEATURE);
+            o.text = "dynamic island";
+            o.on = "on".equals(m.group(1)) || "enable".equals(m.group(2)) || m.group(3) != null || "on".equals(m.group(5)) || "on".equals(m.group(6));
+            return o;
+        }
+        if (is(t, "(?:show|use|bring back|give me|go back to|switch(?: back)? to|change(?: back)? to|turn on|i want) (?:the |my |a |your )?(?:(?:small|usual|old|black|plain|normal|little|simple|previous|first) )*(?:capsule|pill)(?: shaped?)?(?: thing| thingy| one| again| notification| widget)?")) {
+            o = new OneShot(Kind.FEATURE);
+            o.text = "dynamic island";
+            return o;
+        }
+        // [feature: glass island] "switch to frosted glass" is the switch "Clear glass" the other way round
+        if ((m = p("^(?:(?:(?:turn|switch) (on|off)|(enable|disable)|use|(?:switch|change|turn|move)(?: it| the glass| the island| the dynamic island)?(?: back)? to|go(?: back)? to|bring back) (?:the |my |a )?(clear|frosted)(?: glass)(?: island| look| texture)?(?: again)?(?: feature| switch)?"
+                + "|make (?:the |my )?(?:glass|island|dynamic island) (clear|frosted)(?: again)?)$").matcher(t)).matches()) {
+            o = new OneShot(Kind.FEATURE);
+            o.text = "clear glass";
+            o.on = "clear".equals(m.group(3) != null ? m.group(3) : m.group(4)) != ("off".equals(m.group(1)) || "disable".equals(m.group(2)));
             return o;
         }
         if ((m = p("^(?:(turn|switch) (on|off)|(enable|disable)) (?:the |my )?(.+?) (?:feature|switch)$").matcher(t)).matches()) {
@@ -874,7 +913,7 @@ final class OneShot {
     private static final Pattern STRONG = p("[ ,]+(?:and then|then|after that|phir|uske baad)[ ,]+");
     private static final Pattern AND = p("[ ,]+(?:and also|and|also|aur)[ ,]+|,[ ]*");
     /** What a request after "and" starts with. */
-    private static final Pattern STARTS = p("^(?:open|launch|start|scroll|tap|click|go|turn|switch|take|play|show|type|volume|brightness|mute|unmute|pause|resume|next song|call|video call|message|text|sms|whatsapp|tell|navigate|set|put|make|increase|decrease|reduce|raise|lower|dim|remind|note|add|read|search|find|google|lock|close|clear|torch|flashlight|wi ?fi|bluetooth|silent|vibrate|rewind|skip|wake|undo|what|what's|ringtone|alarm|notification|all volumes|louder|quieter|brighter)\\b.*");
+    private static final Pattern STARTS = p("^(?:zoom|open|launch|start|scroll|tap|click|go|turn|switch|take|play|show|type|volume|brightness|mute|unmute|pause|resume|next song|call|video call|message|text|sms|whatsapp|tell|navigate|set|put|make|increase|decrease|reduce|raise|lower|dim|remind|note|add|read|search|find|google|lock|close|clear|torch|flashlight|wi ?fi|bluetooth|silent|vibrate|rewind|skip|wake|undo|what|what's|ringtone|alarm|notification|all volumes|louder|quieter|brighter)\\b.*");
     /** Things in a search or a message that only look like a request. */
     private static final Pattern LOOKS_LIKE = p("^(?:send|tap|click|type|press|enter|copy|cut|paste|delete|select|go (?:ahead|on|to sleep)|show|start|open|make|put|set|take|find|call|text|message) (?:it|that|this|them|him|her|me|us|on|off|up|out|over|a lot)(?: .*)?$");
 
@@ -891,6 +930,8 @@ final class OneShot {
             Matcher verb = VERB.matcher(left);
             if (verb.find() && DEVICE.matcher(right).matches() && parse(right, w, false) == null && !everyday(right))
                 right = verb.group(1) + " " + right.replaceFirst("(?i)^((?:the |my )?(?:ringtone|alarm|notification|media|call)) (?=by|to|up|down)", "$1 volume ");
+            // [feature: look at the screen] "open YouTube and look at the screen and tap play": from the look on it's one request.
+            if (!left.isEmpty() && LookSay.parse(right, Fuzzy.normalize(right), w) != null && (parse(left, w, false) != null || w.command(left) || everyday(left))) return new ArrayList<>(Arrays.asList(left, right));       // [feature: look at the screen]
             if (left.isEmpty() || right.isEmpty() || !STARTS.matcher(right).matches() || !right.contains(" ") && !is(right, "(?i)pause|mute|unmute|undo|louder|quieter|brighter")) continue;
             // "open YouTube and search for…" is one request: the search belongs to that app.
             if (OPENS.matcher(left).matches() && SEARCHES.matcher(right).matches()) continue;
@@ -1016,6 +1057,10 @@ final class OneShot {
     static boolean unfinished(String raw, World w) {
         String t = Fuzzy.normalize(POLITE.matcher(raw.trim()).replaceFirst(""));
         if (RecordSay.unfinished(t)) return true;                        // [feature: record action]
+        if (w.picks() && PickSay.unfinished(t)) return true;             // [feature: select several]
+        if (LookSay.unfinished(t)) return true;                          // [feature: look at the screen]
+        if (ZoomSay.unfinished(t)) return true;                          // [feature: zoom]
+        if (RemoteSay.unfinished(t, w)) return true;                     // [feature: tv and fan remote]
         if (is(t, "(send|write) .*\\b(saying|that|to)|(search|find|play|look up|look for|navigate|directions|remind me|order|book|google|text|message|msg|sms|whatsapp|tell|call|reply|type)( .*)?\\b(for|on|in|to|at|saying|that|from|a|an|the|my|and|then)")) return true;
         if (is(t, "(increase|decrease|reduce|raise|lower|turn|volume|make|set|put|bring) .*\\b(by|to|the|my)")) return true;      // "increase volume by…"
         if (is(t, "search|find|look up|look for|find me|hunt for|play|navigate|remind me|text|message|msg|sms|whatsapp|tell|call|reply|video call|google|order|book")) return true;
@@ -1053,12 +1098,16 @@ final class OneShot {
             case NOTE: case LATER: return 1500;
             case REMIND: case STEPS: case CLASS: case LIST_ADD: return 1000;
             case BRIGHTNESS: return 600;
+            case REMOTE: return RemoteSay.settle(o);                         // [feature: tv and fan remote]
+            case ZOOM: return o.text.isEmpty() && o.end.isEmpty() && o.n < 0 ? 650 : 450;                 // [feature: zoom] "zoom in… on the top left"
             case SEEK: return is(raw, ".*\\d.*|.*(second|minute|sec|min)s?$") ? 500 : 900;                 // "rewind…": 30 seconds?
             case IMPORTANT: return 900;
             case SEARCH: case PLAY: case NAVIGATE: case NEARBY: case RIDE: return 800;
             case CHAT: case CALL: return o.who.matches(".*\\d.*") || w.person(o.who) >= 0.9 ? 650 : 1100;      // half a name so far, perhaps
             case RECORD_STOP: return o.app.isEmpty() && o.text.isEmpty() ? 1100 : 900;       // [feature: record action] "stop recording… and call it the usual"
             case RECORD: case RECORD_NAME: case REPLAY: return 900;
+            case PICK: return PickSay.settle(o, w);                      // [feature: select several]
+            case LOOK: return o.text.isEmpty() || !o.app.isEmpty() ? 900 : Math.max(900, settle(o.text, w));      // [feature: look at the screen] "look at the screen… and tap play"
             case VOLUME: return raw.trim().matches("(?i).*(%|percent|mute|unmute|full|max|maximum)$") || o.n < 0 && o.text.isEmpty() ? 450 : 800;
             default: return 450;                 // "pause", "take a photo", "what time is it"
         }

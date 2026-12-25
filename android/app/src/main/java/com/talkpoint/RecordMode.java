@@ -108,7 +108,7 @@ final class RecordMode {
 
     private Set<String> homes;
 
-    private boolean launcher(String app) {
+    boolean launcher(String app) {
         if (homes == null) {
             homes = new HashSet<>(Arrays.asList("com.android.launcher", "com.android.launcher3", "net.oneplus.launcher", "com.google.android.apps.nexuslauncher", "com.oppo.launcher", "com.miui.home", "com.sec.android.app.launcher"));
             try { for (android.content.pm.ResolveInfo r : s.getPackageManager().queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)) homes.add(r.activityInfo.packageName); }
@@ -214,6 +214,7 @@ final class RecordMode {
     private Scene.Thing under;
     private int missed;                                    // touches that went past the window, because they came too soon after the one before
     private long lostAt;
+    private final Trail trail = new Trail();               // the pages they came through
     private final List<Scene.Thing> owed = new ArrayList<>();     // what was tapped just now: the app may say so in a moment, and that's no other tap
     private int owedStep;                                  // how many steps there were after the last of them
     private long owedAt;
@@ -239,6 +240,7 @@ final class RecordMode {
         missed = 0;
         lostAt = 0;
         owed.clear();
+        trail.clear();
         startedAt = now();
         touchedAt = ownAt = outsideAt = backAt = launchedAt = 0;
         boxText = null;
@@ -361,6 +363,7 @@ final class RecordMode {
         backAt = now();
         final int n = rec.size();
         rec.back(keys, now());
+        Log.i(TAG, "recording: step " + rec.size() + (keys ? " and only the keyboard went away" : " back"));
         final Recorder r = rec;
         final long was = before == null ? 0 : before.print();
         if (!keys && before != null && r.size() > n) main.postDelayed(() -> { if (rec == r && r.size() == n + 1 && scene().print() == was) { r.undo(); Log.i(TAG, "recording: back did nothing"); } }, 700);
@@ -388,6 +391,7 @@ final class RecordMode {
     /** Opens an app that was picked by the person, from its first page the first time. */
     private void open(String app) {
         launchedAt = ownAt = now();
+        trail.left(now());
         boolean fresh = rec.open(app, host.called(app), now());
         Log.i(TAG, "recording: step " + rec.size() + " open " + app);
         host.launch(app, fresh);
@@ -414,12 +418,23 @@ final class RecordMode {
             Log.i(TAG, "recording: " + (q ? "not in this app" : "goes on"));
             if (q) { uncover(); host.say("I don't record in payment and security apps. That part stays yours"); } else { cover(); host.say("Recording again"); }
         }
-        if (!paused && rec.front(f, host.called(f), now())) { launchedAt = ownAt = now(); Log.i(TAG, "recording: step " + rec.size() + " open " + f); host.launch(f, true); soon(900); }
+        if (!paused && rec.front(f, host.called(f), now())) { launchedAt = ownAt = now(); trail.left(now()); Log.i(TAG, "recording: step " + rec.size() + " open " + f); host.launch(f, true); soon(900); }
         place();
         Scene c = scene();
         entered(c);
         rebase(c);
+        pages(c);
         count();
+    }
+
+    /** Back by a swipe that the phone keeps to itself: the page from before is there again, and nothing was touched. */
+    private void pages(Scene c) {
+        if (paused || quiet || locked() || host.busyCalling()) return;
+        if (Recorder.passing(c.front)) return;
+        if (launcher(c.front)) { trail.left(now()); return; }
+        if (!trail.seen(c, now(), Math.max(Math.max(touchedAt, ownAt), Math.max(Math.max(outsideAt, launchedAt), backAt)))) return;
+        rec.backTo(trail.marks(), trail.far(), now());
+        Log.i(TAG, "recording: step " + rec.size() + " back, seen by the page");
     }
 
     private void place() { if (catcher != null) catcher.place(Catcher.free(s, s.getSystemService(WindowManager.class), keys())); }
@@ -431,7 +446,11 @@ final class RecordMode {
             if (now() - startedAt > LONGEST || rec.full()) { host.say("That's long enough"); stop(wanted); return; }
             place();
             if (catcher == null && !paused && !quiet && !locked()) soon(0);                       // unlocked again
-            if (!paused && now() - touchedAt > 1500 && now() - launchedAt > 2500) { String f = front(); if (!f.isEmpty() && !f.equals(last)) { last = f; soon(0); } }
+            if (!paused && now() - touchedAt > 1500 && now() - launchedAt > 2500) {
+                String f = front();
+                if (!f.isEmpty() && !f.equals(last)) { last = f; soon(0); }
+                else if (!quiet && !f.isEmpty() && !launcher(f) && !locked()) pages(scene());          // many apps turn their own pages without telling Android
+            }
             if (missed > 0 && now() - touchedAt > 1500) { host.say("A touch was too quick for me. Check that step, or say “undo that” and do it again"); missed = 0; }
             main.postDelayed(this, 900);
         }

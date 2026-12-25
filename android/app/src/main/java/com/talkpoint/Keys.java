@@ -27,7 +27,7 @@ final class Keys {
         GO_START, GO_END, GO_BEFORE, GO_AFTER, GO_BY,
         SHOW_KEYBOARD, HIDE_KEYBOARD, START_TYPING, STOP_TYPING, SHOW_WORDS, HIDE_WORDS,
         TYPE_DETAIL, SAVE_DETAIL, SAY_DETAIL, FORGET_DETAIL,
-        ALWAYS_FIX, STOP_FIXING, CLICKS_ON, CLICKS_OFF, OPEN_WRITING
+        ALWAYS_FIX, STOP_FIXING, CLICKS_ON, CLICKS_OFF, TEACH_CLICK, FORGET_CLICK, OPEN_WRITING
     }
 
     enum Unit { LETTER, WORD, SENTENCE, LINE, PARAGRAPH, ALL, THAT }
@@ -66,7 +66,7 @@ final class Keys {
     boolean anywhere() {
         switch (op) {
             case SAVE_DETAIL: case SAY_DETAIL: case FORGET_DETAIL: case ALWAYS_FIX: case STOP_FIXING:
-            case CLICKS_ON: case CLICKS_OFF: case OPEN_WRITING: case STOP_TYPING: case HIDE_KEYBOARD: return true;
+            case CLICKS_ON: case CLICKS_OFF: case TEACH_CLICK: case FORGET_CLICK: case OPEN_WRITING: case STOP_TYPING: case HIDE_KEYBOARD: return true;
             default: return false;
         }
     }
@@ -115,7 +115,7 @@ final class Keys {
             GO_CURSOR = p("^(?:move |go )?(?:the )?(?:text )?cursor (left|right|back|forward)(?: by)?(?: " + N + ")?(?: times?)?$"),
             KEYS_ON = p("^(?:show|open|bring up|pull up)(?: me)?(?: the| my)? keyboard$|^keyboard (?:on|up|dikhao|kholo)$"),
             KEYS_OFF = p("^(?:hide|close|dismiss|put away|remove)(?: the| my)? keyboard$|^keyboard (?:off|down|hatao|band karo)$"),
-            TYPING_ON = p("^(?:(?:start|begin|keep) (?:typing|dictation|dictating|writing)|(?:turn on |start )?(?:typing|dictation) mode(?: on)?|type (?:everything|whatever|what) i say)$"),
+            TYPING_ON = p("^(?:(?:start|begin|keep) (?:typing|dictation|dictating|writing)|(?:turn on |start )?(?:typing|dictation) mode(?: on)?|type (?:everything|whatever|what) i say|type|dictate|(?:type|write|dictate) (?:something|(?:a |another )(?:long |whole |new |full |big )?(?:paragraph|text|message|letter|mail|email|note)|(?:a few |some |several |whole )?paragraphs)|(?:go on|carry on|continue|keep on|resume) (?:typing|writing|dictating|dictation)|(?:take|start) (?:a )?dictation)$"),
             TYPING_OFF = p("^(?:(?:stop|end|finish|quit) (?:typing|dictation|dictating|writing)|(?:turn off |stop |exit )?(?:typing|dictation) mode(?: off)?|(?:i'm |i am )?done (?:typing|writing)|typing (?:off|done|over))$"),
             WORDS_ON = p("^(?:show|number)(?: me)?(?: the| my)? words(?: numbers)?$|^(?:show )?word numbers$"),
             WORDS_OFF = p("^hide(?: the| my)? (?:words|word numbers)$"),
@@ -127,6 +127,8 @@ final class Keys {
             FIX_YES = p("^(?:yes )?always (?:fix|do|change|correct) (?:it|that|this)(?: for me)?$|^yes always$"),
             FIX_NO = p("(?i)^(?:stop|don't|never) (?:fixing|fix|changing|change|correcting) (.+)$"),
             CLICKS = p("^(?:turn |switch )?(on|off) (?:the )?(?:two |double )?(?:tongue )?clicks?$|^(?:the )?(?:tongue |double )clicks? (on|off)$"),
+            TEACH = p("^(?:(?:teach|train|learn|save|record|set up)(?: you| talkpoint)?|(?:i want to |let me )?teach you) (?:my |the |a )?(?:own )?(?:tongue )?click(?:s|ing)?(?: sound)?$|^this is (?:my|how i) (?:tongue )?click$"),
+            FORGET_CLICKS = p("^(?:forget|delete|remove) my (?:tongue )?click(?: sound)?$"),
             WRITING = p("^(?:open |show )?(?:my )?(?:details|saved details|learned fixes|fixes)$|^(?:open )?(?:the )?writing (?:screen|settings|page)$|^practi[cs]e (?:typing|writing)$");
 
     /** What this is as a keyboard command, or null. */
@@ -169,6 +171,8 @@ final class Keys {
         if (WORDS_ON.matcher(now).matches()) return new Keys(Op.SHOW_WORDS);
         if (WORDS_OFF.matcher(now).matches()) return new Keys(Op.HIDE_WORDS);
         if ((m = CLICKS.matcher(now)).matches()) return new Keys("on".equals(m.group(1) != null ? m.group(1) : m.group(2)) ? Op.CLICKS_ON : Op.CLICKS_OFF);
+        if (TEACH.matcher(now).matches()) return new Keys(Op.TEACH_CLICK);
+        if (FORGET_CLICKS.matcher(now).matches()) return new Keys(Op.FORGET_CLICK);
         if (WRITING.matcher(now).matches()) return new Keys(Op.OPEN_WRITING);
 
         if ((m = GO_EDGE.matcher(now)).matches()) {
@@ -271,6 +275,7 @@ final class Keys {
             case COPY: case CUT: return !k.from.isEmpty() ? 1200 : t.equals("copy") || t.equals("cut") ? 900 : 450;
             case SELECT_ALL: return 700;            // "…and backspace" may follow
             case SPACE: case PASTE: case CLEAR_HINT: return 700;
+            case START_TYPING: return t.matches("type|dictate") ? 2400 : t.matches("(type|write|dictate) .*") ? 1300 : 450;       // "type…" mostly goes on
             case GO_END: case GO_START: return k.bare ? 700 : 450;
             default: return 450;
         }

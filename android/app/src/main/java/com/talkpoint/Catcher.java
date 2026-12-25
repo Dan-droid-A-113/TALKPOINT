@@ -153,6 +153,8 @@ final class Catcher extends View {
             case MotionEvent.ACTION_POINTER_UP: up(e, e.getActionIndex()); return true;
             case MotionEvent.ACTION_UP:
                 removeCallbacks(held);
+                // On a busy phone the first thing heard of a movement can be its end.
+                if (!moved && Math.hypot(e.getRawX() - x0, e.getRawY() - y0) > slop) { Finger f = fingers.get(e.getPointerId(0)); if (f != null) way(f, e.getX() + ox, e.getY() + oy); moved = true; }
                 up(e, 0);
                 finished((int) (e.getEventTime() - downAt));
                 return true;

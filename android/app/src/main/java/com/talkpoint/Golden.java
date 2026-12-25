@@ -27,6 +27,7 @@ final class Golden {
         @Override public String app(String n) { return APPS.contains(n) ? n : null; }
         @Override public boolean command(String s) { return SIMPLE.contains(Fuzzy.normalize(s)); }
         @Override public List<String> shortcut(String s) { return s.equals("good night") ? Arrays.asList("torch off", "go home") : null; }
+        @Override public boolean picks() { return true; }                    // [feature: select several]
     };
 
     static final class Result {

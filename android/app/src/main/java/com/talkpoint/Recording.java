@@ -55,7 +55,7 @@ final class Recording {
             case SWIPE: return "Swipe";
             case TYPE: return "Type “" + Spot.cut(s.text, 60) + "”";
             case ENTER: return s.way.equals("send") ? "Press enter to send it" : "Press enter";
-            case BACK: return s.n > 1 ? "Go back " + s.n + " times" : "Go back";
+            case BACK: return s.n > 1 && s.text.isEmpty() ? "Go back " + s.n + " times" : "Go back";
             case HOME: return "Go home";
             case SHADE: return "Open the notifications";
             case CLOSE: return "Close " + (s.called.isEmpty() ? s.app : s.called);

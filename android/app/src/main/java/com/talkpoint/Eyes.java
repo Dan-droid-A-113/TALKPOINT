@@ -52,6 +52,25 @@ final class Eyes {
         Log.i(TalkService.TAG, "text reader: put away");
     });
 
+    /** Gets a small copy of the same picture, about one dot for each dp, for whoever looks for photos in it. at: where the picture is on the screen. [feature: look at the screen] */
+    interface Small {
+        void seen(int[] dots, int w, int h, float dot, Rect at);
+        /** The words in it aren't needed. */
+        default boolean alone() { return false; }
+    }
+
+    /** Every so many dots one is taken as it is. Mixed ones would blur the thin lines between photos. [feature: look at the screen] */
+    private static void copy(Context c, Bitmap b, Rect at, Small small) {
+        float d = c.getResources().getDisplayMetrics().density;
+        int w = Math.max(1, Math.min(480, Math.round(b.getWidth() / d))), h = Math.max(1, Math.round((float) w * b.getHeight() / b.getWidth()));
+        try {
+            Bitmap s = Bitmap.createScaledBitmap(b, w, h, false);
+            int[] dots = new int[w * h];
+            s.getPixels(dots, 0, w, 0, 0, w, h);
+            small.seen(dots, w, h, w * d / b.getWidth(), new Rect(at.left, at.top, at.left + b.getWidth(), at.top + b.getHeight()));
+        } catch (RuntimeException | OutOfMemoryError e) { Log.i(TalkService.TAG, "look at the screen: " + e); }
+    }
+
     private Eyes() {}
 
     static boolean possible() { return Build.VERSION.SDK_INT >= 30; }
@@ -79,7 +98,8 @@ final class Eyes {
     }
 
     /** Looks at the screen once. notThere is where Talkpoint's own words are, on phones where they get into the picture. */
-    static void look(TalkService s, Rect notThere, Then then) {
+    static void look(TalkService s, Rect notThere, Then then) { look(s, notThere, null, then); }           // [feature: look at the screen]
+    static void look(TalkService s, Rect notThere, Small small, Then then) {                               // [feature: look at the screen]
         final long t0 = usedAt = SystemClock.uptimeMillis();
         LATER.removeCallbacks(REST);
         LATER.postDelayed(REST, 120_000);
@@ -96,7 +116,9 @@ final class Eyes {
                 } catch (RuntimeException e) { Log.i(TalkService.TAG, "text reader: " + e); }
                 pictureMs = SystemClock.uptimeMillis() - t0;
                 if (soft == null) { then.seen(null, "I couldn't look at the screen"); return; }
+                if (small != null && small.alone()) { copy(s, soft, at, small); then.seen(new ArrayList<>(), null); return; }        // [feature: look at the screen]
                 read(s, soft, at, not, t0, then);
+                if (small != null) copy(s, soft, at, small);                                               // [feature: look at the screen] while the reader is at it
             }
             @Override public void onFailure(int code) {
                 // Android allows about three pictures a second, and the glass may just have needed one.

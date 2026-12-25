@@ -1,7 +1,6 @@
 package com.talkpoint;
 
 import android.app.Activity;
-import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.util.TypedValue;
@@ -85,7 +84,7 @@ abstract class Page extends Activity {
         t.setText(s);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         t.setTextColor(color);
-        t.setTypeface(Typeface.create(bold ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
+        t.setTypeface(Letters.page(this, sp, bold));
         t.setLineSpacing(0, 1.3f);
         return t;
     }
@@ -95,6 +94,7 @@ abstract class Page extends Activity {
         s.setText(name);
         s.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
         s.setTextColor(INK);
+        s.setTypeface(Letters.page(this, 17, false));
         s.setMinHeight(px(48));
         s.setChecked(on);
         s.setOnCheckedChangeListener((b, c) -> go.accept(c));

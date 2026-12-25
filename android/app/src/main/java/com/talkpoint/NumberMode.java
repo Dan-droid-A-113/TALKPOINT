@@ -162,6 +162,7 @@ final class NumberMode {
         if (spokeAt > 0 && spokeAt < changedAt && usedAt - changedAt < 3000 && n <= before.size()) {
             TalkService.Target old = before.get(n - 1);
             Rect now = new Rect();
+            if (old.node == null) return n <= use.size() ? use.get(n - 1) : null;             // [feature: look at the screen] only the picture showed it
             if (old.node.refresh() && old.node.isVisibleToUser()) { old.node.getBoundsInScreen(now); if (now.equals(old.bounds)) use = before; }
         }
         return n < 1 || n > use.size() ? null : use.get(n - 1);

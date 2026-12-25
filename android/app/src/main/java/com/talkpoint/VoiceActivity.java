@@ -6,7 +6,6 @@ import android.app.AlertDialog;
 import android.app.KeyguardManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.hardware.biometrics.BiometricManager;
 import android.hardware.biometrics.BiometricPrompt;
@@ -152,6 +151,7 @@ public class VoiceActivity extends Activity {
         on.setText("Only these voices can use Talkpoint");
         on.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
         on.setTextColor(INK);
+        on.setTypeface(Letters.page(this, 17, false));
         on.setMinHeight(px(48));
         on.setEnabled(!people.isEmpty());
         on.setChecked(VoiceLock.isOn(this));
@@ -449,7 +449,7 @@ public class VoiceActivity extends Activity {
         t.setText(s);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         t.setTextColor(color);
-        t.setTypeface(Typeface.create(bold ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
+        t.setTypeface(Letters.page(this, sp, bold));
         t.setLineSpacing(0, 1.25f);
         return t;
     }

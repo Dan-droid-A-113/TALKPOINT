@@ -147,7 +147,9 @@ final class Replay {
                 break;
             }
             case ENTER: if (sends(s)) { sending(s); return; } hands.enter(); break;
-            case BACK: back(s.n); return;
+            case BACK:
+                if (s.text.isEmpty()) back(s.n); else until(s, hands.scene().front, 0);
+                return;
             case HOME: hands.home(); break;
             case SHADE: hands.shade(false); break;
             default:
@@ -170,6 +172,16 @@ final class Replay {
         back(n, 0);
     }
 
+    /** Back until the page is there that it led to then. How many lie between can be different today. */
+    private void until(Recording.Step s, String app, int n) {
+        Scene c = hands.scene();
+        if (Trail.there(c, s.text) || n >= s.n + (Trail.sure(s.text) ? 1 : 0)) { done(0); return; }
+        // Out of the app altogether: then it begins at its first page again, and that's as far back as it goes.
+        if (n > 0 && !c.front.equals(app)) { hands.log("back out of the app, so it's opened again"); hands.open(app, false); done(0); return; }
+        hands.back();
+        later(700, () -> until(s, app, c.keys >= 0 ? n : n + 1));
+    }
+
     /** What was written down is a real step back. With the keyboard open now, the first one only puts that away. */
     private void back(int n, int keys) {
         boolean up = keys < 2 && hands.scene().keys >= 0;
@@ -178,7 +190,7 @@ final class Replay {
     }
 
     private void commandDone() {
-        if (!hands.idle() && hands.now() - since < 45_000) { later(300, this::commandDone); return; }
+        if (!hands.idle() && hands.now() - since < 125_000) { later(300, this::commandDone); return; }
         later(500, () -> done(0));
     }
 

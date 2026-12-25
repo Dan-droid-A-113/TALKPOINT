@@ -4,7 +4,6 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
-import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
@@ -23,7 +22,7 @@ import android.widget.TextView;
 
 import java.util.Map;
 
-/** A box to practise writing in, plus saved details, learned fixes and the tongue-click switch. */
+/** A box to practise writing in, plus saved details, learned fixes and tongue clicks. */
 public class WriteActivity extends Activity {
 
     private static final int INK = 0xFF111111, GRAPHITE = 0xFF5A5A5A, PAPER = 0xFFFFFFFF, MIST = 0xFFF1F1F1;
@@ -79,7 +78,7 @@ public class WriteActivity extends Activity {
                 + "“go to the start of the text”, “go after meeting”\n"
                 + "“show words”, then “delete 4”\n"
                 + "“undo”, “redo”, “clear text”\n"
-                + "“start typing”, then just talk, then “stop typing”", 16, GRAPHITE, false), 12);
+                + "“type…” and go on talking, whole paragraphs. One tongue click ends it", 16, GRAPHITE, false), 12);
 
         add(text("My details", 22, INK, true), 32);
         add(text("For “type my roll number”. Kept on this phone only. Don't put passwords or card numbers here.", 15, GRAPHITE, false), 4);
@@ -101,19 +100,19 @@ public class WriteActivity extends Activity {
         for (Map.Entry<String, String> f : fixes.entrySet())
             row(f.getKey(), f.getValue(), "Remove", v -> { Writer.removeFix(this, f.getKey()); build(); });
 
-        add(text("Two tongue clicks", 22, INK, true), 32);
+        add(text("Tongue clicks", 22, INK, true), 32);
         final SharedPreferences p = getSharedPreferences(TalkService.PREFS, MODE_PRIVATE);
-        Switch on = new Switch(this);
-        on.setText("Clear the text box");
-        on.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
-        on.setTextColor(INK);
-        on.setChecked(Writer.clicksOn(this));
-        on.setOnCheckedChangeListener((x, c) -> p.edit().putBoolean(Writer.PREF_CLICKS, c).apply());
-        add(on, 8);
-        add(text("Two quick “tock” sounds select everything in the box you're in and delete it. “Undo” brings it back. "
-                + "Try it first: water drops, taps and other sharp knocks can sound the same, and the voice lock can't tell whose click it was.", 15, GRAPHITE, false), 4);
+        // [feature: keep typing]
+        add(toggle("One click ends typing", Features.on(this, Features.KEEP), c -> Features.set(this, Features.KEEP, c)), 8);
+        add(text("After “type…” everything you say is written down. One click with your tongue, a “tsk” or a “tock” with a short silence around it, and Talkpoint takes commands again.", 15, GRAPHITE, false), 4);
+        add(toggle("Two quick clicks clear the text box", Writer.clicksOn(this), c -> p.edit().putBoolean(Writer.PREF_CLICKS, c).apply()), 12);
+        add(text("“Undo” brings the text back.", 15, GRAPHITE, false), 4);
+        String mine = p.getString(Writer.PREF_MY_CLICK, "");
+        add(text(mine.isEmpty() ? "Any tongue click counts, and now and then a pen, a mouse or a water drop. Teach it yours, and only yours does." : "Talkpoint knows your click, so only yours counts.", 15, GRAPHITE, false), 16);
         tryState = text("", 18, INK, true);
-        add(tryBtn = button("Try it", v -> { if (tap == null) startTrying(); else stopTrying(); }), 12);
+        add(teachBtn = button(mine.isEmpty() ? "Teach it my click" : "Teach it again", v -> { if (tap == null) startTrying(true); else stopTrying(); }), 12);
+        if (!mine.isEmpty()) add(button("Forget my click", v -> { p.edit().remove(Writer.PREF_MY_CLICK).apply(); TalkService.clicksChanged(); build(); }), 8);
+        add(tryBtn = button("Try it", v -> { if (tap == null) startTrying(false); else stopTrying(); }), 8);
         add(tryState, 12);
         setContentView(scroll);
     }
@@ -124,30 +123,45 @@ public class WriteActivity extends Activity {
     private VoiceTap tap;
     private ClickFinder finder;
     private TextView tryState;
-    private View tryBtn;
-    private int doubles;
+    private View tryBtn, teachBtn;
+    private int ones, doubles;
+    private java.util.List<ClickFinder.Click> lessons;       // while it's being taught
 
-    private void startTrying() {
+    private void startTrying(boolean teach) {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { tryState.setText("Allow the microphone in Talkpoint first"); return; }
         TalkService.setEnrolling(true);
-        doubles = 0;
-        finder = new ClickFinder(0);
+        ones = doubles = 0;
+        lessons = teach ? new java.util.ArrayList<>() : null;
+        String mine = getSharedPreferences(TalkService.PREFS, MODE_PRIVATE).getString(Writer.PREF_MY_CLICK, "");
+        finder = new ClickFinder(teach ? 1 : 0, !teach, true, teach ? null : ClickFinder.Click.from(mine));
         tap = new VoiceTap();
         tap.onClicks = () -> main.post(() -> doubles++);
+        tap.onClick = c -> main.post(() -> heard(c));
         tap.clicks = finder;
         main.postDelayed(() -> { if (tap != null && !tap.start()) { tryState.setText("The microphone is busy. Try again"); stopTrying(); } }, 900);
-        ((TextView) tryBtn).setText("Stop");
-        tryState.setText("Listening. Click your tongue twice, then stay quiet for a second");
-        main.postDelayed(show, 1200);
+        ((TextView) (teach ? teachBtn : tryBtn)).setText("Stop");
+        tryState.setText(teach ? "Click your tongue " + Dictation.LESSONS + " times, one second apart" : "Listening. Click your tongue");
+        if (!teach) main.postDelayed(show, 1200);
         main.postDelayed(giveUp, 60_000);
+    }
+
+    private void heard(ClickFinder.Click c) {
+        ones++;
+        if (lessons == null || c == null || tap == null) return;
+        lessons.add(c);
+        if (lessons.size() < Dictation.LESSONS) { tryState.setText(lessons.size() + " of " + Dictation.LESSONS); return; }
+        getSharedPreferences(TalkService.PREFS, MODE_PRIVATE).edit().putString(Writer.PREF_MY_CLICK, ClickFinder.Click.of(lessons).toString()).apply();
+        stopTrying();
+        TalkService.clicksChanged();
+        build();
+        tryState.setText("Learned your click");
     }
 
     private final Runnable giveUp = this::stopTrying;
     private final Runnable show = new Runnable() {
         @Override public void run() {
             if (tap == null || finder == null) return;
-            if (finder.singles > 0) tryState.setText("Double clicks: " + doubles + "\nSingle clicks heard: " + finder.singles
-                    + (doubles == 0 && !finder.why.isEmpty() ? "\nThe last pair didn't count: " + finder.why : ""));
+            if (finder.singles > 0 || !finder.why.isEmpty()) tryState.setText("One click: " + ones + "\nTwo quick clicks: " + doubles + (finder.why.isEmpty() ? "" : "\nThe last sound didn't count: " + finder.why));
             main.postDelayed(this, 200);
         }
     };
@@ -160,6 +174,18 @@ public class WriteActivity extends Activity {
         main.removeCallbacks(giveUp);
         TalkService.setEnrolling(false);
         if (tryBtn != null) ((TextView) tryBtn).setText("Try it");
+        if (teachBtn != null) ((TextView) teachBtn).setText("Teach it my click");
+    }
+
+    private Switch toggle(String label, boolean on, java.util.function.Consumer<Boolean> then) {
+        Switch w = new Switch(this);
+        w.setText(label);
+        w.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        w.setTextColor(INK);
+        w.setTypeface(Letters.page(this, 17, false));
+        w.setChecked(on);
+        w.setOnCheckedChangeListener((x, c) -> then.accept(c));
+        return w;
     }
 
     // ------------------------------------------------------------------ pieces
@@ -210,7 +236,7 @@ public class WriteActivity extends Activity {
         t.setText(s);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         t.setTextColor(color);
-        t.setTypeface(Typeface.create(bold ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
+        t.setTypeface(Letters.page(this, sp, bold));
         t.setLineSpacing(0, 1.3f);
         return t;
     }

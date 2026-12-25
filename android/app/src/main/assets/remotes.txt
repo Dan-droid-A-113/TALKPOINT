@@ -1,0 +1,97 @@
+# Remote controls: tv or fan; an id that never changes; brands; protocol and address; button=code. A code from another address stands as protocol:address:code.
+# Bytes stand in the order they are sent in. The order of the lines is the order in which pairing tries them.
+# TVs and the last fans: Flipper-IRDB (CC0). Atomberg, Superfan, Orient, Activa and Goldmedal fans: selvakk2k/ha-bldc-fan-ir and ahamednisham/orient-remote (MIT), see licences.txt
+tv;samsung;Samsung, Viore;SAM 07;power=02,off=98,volup=07,voldown=0B,mute=0F,chup=12,chdown=10,input=01,home=79,menu=1A,back=58,exit=2D,ok=68,up=60,down=61,left=65,right=62,play=47,pause=4A,info=1F,0=11,1=04,2=05,3=06,4=08,5=09,6=0A,7=0C,8=0D,9=0E
+tv;samsung2;Samsung;SAM 07;power=E6,volup=07,voldown=0B,mute=0F,chup=12,chdown=10,input=01,home=79,menu=1A,back=58,exit=2D,ok=68,up=60,down=61,left=65,right=62,play=47,pause=4A,playpause=B9,info=1F,0=11,1=04,2=05,3=06,4=08,5=09,6=0A,7=0C,8=0D,9=0E
+tv;lg;LG, Vizio, Hisense, Sunbrite, Haier, Sharp;NEC 04;power=08,volup=02,voldown=03,mute=09,chup=00,chdown=01,input=0B,home=7C,menu=43,back=28,exit=5B,ok=44,up=40,down=41,left=07,right=06,play=B0,pause=BA,playpause=B0,info=AA,0=10,1=11,2=12,3=13,4=14,5=15,6=16,7=17,8=18,9=19
+tv;sony;Sony, Sceptre;SONY12 01;power=15,on=2E,off=2F,volup=12,voldown=13,mute=14,chup=10,chdown=11,input=25,home=60,menu=60,back=SONY15:97:23,exit=16,ok=65,up=74,down=75,left=34,right=33,play=SONY15:97:1A,pause=SONY15:97:19,info=3A,0=09,1=00,2=01,3=02,4=03,5=04,6=05,7=06,8=07,9=08
+tv;xiaomi;Xiaomi, Mi, Redmi;MI 86;1=C1,2=C2,3=C3,4=C4,5=C5,6=C6,7=C7,8=C8,9=C9,0=CA,up=05,down=06,left=0B,right=0C,ok=0D,volup=0E,voldown=0F,mute=A1,input=01,home=08,back=07,menu=04,power=MI:3C:CC
+tv;tcl;TCL, Thomson, RCA, iFFALCON;RCA 0F;power=54,volup=F4,voldown=74,mute=FC,chup=B4,chdown=34,input=C5,home=10,menu=10,back=E4,exit=60,ok=2F,up=9A,down=1A,left=6A,right=EA,play=A8,pause=98,info=3C,0=0C,1=8C,2=4C,3=CC,4=2C,5=AC,6=6C,7=EC,8=1C,9=9C
+tv;tcl2;TCL, Onn, RCA, Philips, Sanyo;NECX EAC7;power=17E8,volup=0FF0,voldown=10EF,mute=20DF,home=03FC,menu=03FC,back=6699,exit=6699,ok=2AD5,up=19E6,down=33CC,left=1EE1,right=2DD2,play=4CB3,playpause=4CB3
+tv;panasonic;Panasonic;KAS 80022000;power=D003,volup=0002,voldown=1002,mute=2003,chup=4003,chdown=5003,input=5000,home=KAS:89022002:5001,menu=KAS:80022001:2001,back=KAS:80022003:4001,exit=KAS:80022003:3001,ok=KAS:80022001:9000,up=KAS:80022001:A000,down=KAS:80022001:B000,left=KAS:80022001:E000,right=KAS:80022001:F000,play=KAS:89022003:0000,pause=KAS:89022003:1000,info=9003,0=9001,1=0001,2=1001,3=2001,4=3001,5=4001,6=5001,7=6001,8=7001,9=8001
+tv;philips;Philips, ViewSonic, Crown, Kendo, SEG, Watson, Waltham, Magnavox;RC5 00;power=0C,volup=10,voldown=11,mute=0D,chup=20,chdown=21,input=38,menu=2E,exit=0F,play=RC5:05:35,info=0F,0=00,1=01,2=02,3=03,4=04,5=05,6=06,7=07,8=08,9=09
+tv;philips2;Philips;RC6 00;power=0C,volup=10,voldown=11,mute=0D,chup=20,chdown=21,input=38,home=54,menu=BF,back=0A,exit=41,ok=5C,up=58,down=59,left=5A,right=5B,play=2C,pause=30,info=0F,0=00,1=01,2=02,3=03,4=04,5=05,6=06,7=07,8=08,9=09
+tv;toshiba;Toshiba, Element, Amazon Basics, Insignia, Dual, Bolva, Telefunken, Amazon;NECX 027D;power=46B9,volup=0CF3,voldown=19E6,mute=4CB3,chup=0FF0,chdown=5AA5,input=4BB4,home=9F60,menu=45BA,back=16E9,exit=0DF2,ok=4AB5,up=48B7,down=4DB2,left=4EB1,right=49B6,playpause=5BA4,info=4FB0,0=00FF,1=01FE,2=02FD,3=03FC,4=04FB,5=05FA,6=06F9,7=07F8,8=08F7,9=09F6
+tv;toshiba2;Toshiba, Kogan, Grandin, Supra, Strong, United, Oky;NEC 40;power=12,volup=1A,voldown=1E,mute=10,chup=1B,chdown=1F,input=14,home=51,menu=5B,exit=44,ok=0A,up=19,down=1D,left=46,right=47,info=16,0=00,1=01,2=02,3=03,4=04,5=05,6=06,7=07,8=08,9=09
+tv;hisense;Hisense, Devant;NECX 00BF;power=0DF2,volup=44BB,voldown=43BC,mute=0EF1,chup=4AB5,chdown=4BB4,input=12ED,home=20DF,menu=14EB,back=48B7,exit=5CA3,ok=15EA,up=16E9,down=17E8,left=19E6,right=18E7,play=A857,pause=A956,playpause=8976,info=0CF3,0=00FF,1=01FE,2=02FD,3=03FC,4=04FB,5=05FA,6=06F9,7=07F8,8=08F7,9=09F6
+tv;sharp;Sharp, Denver, Apex, Blaupunkt;NECX 007F;power=0AF5,volup=1EE1,voldown=5FA0,mute=50AF,chup=1FE0,chdown=5CA3,input=53AC,menu=57A8,exit=4EB1,ok=5AA5,up=5EA1,down=56A9,left=5BA4,right=58A7,playpause=4CB3,info=0BF4,0=1AE5,1=0EF1,2=06F9,3=0FF0,4=12ED,5=07F8,6=13EC,7=16E9,8=02FD,9=17E8
+tv;telefunken;Telefunken, Medion, Bush, JVC, Finlux, Continental Edison, Digihome, Gogen;RC5 01;power=0C,volup=10,voldown=11,mute=0D,chup=20,chdown=21,input=38,home=30,menu=30,back=0A,exit=25,ok=35,up=14,down=13,left=15,right=16,play=19,pause=31,info=12,0=00,1=01,2=02,3=03,4=04,5=05,6=06,7=07,8=08,9=09
+tv;dynex;Dynex, Insignia, RCA, Hisense;NECX 8605;power=0FF0,volup=0CF3,voldown=0DF2,mute=0EF1,chup=0AF5,chdown=0BF4,input=1DE2,home=14EB,menu=14EB,back=10EF,exit=1BE4,ok=18E7,up=42BD,down=43BC,left=16E9,right=15EA,play=708F,pause=817E,info=17E8,0=09F6,1=00FF,2=01FE,3=02FD,4=03FC,5=04FB,6=05FA,7=06F9,8=07F8,9=08F7
+tv;rca;RCA, Crown, Elements, Erisson, Sankey, Furrion;NEC 20;power=52,volup=02,voldown=09,mute=53,chup=03,chdown=41,input=4E,home=40,menu=06,exit=0A,ok=4A,up=47,down=4D,left=49,right=4B,info=42,0=1B,1=00,2=10,3=11,4=13,5=14,6=15,7=17,8=18,9=19
+tv;nevir;Nevir, Cranker, Sweex, Westinghouse, Baird;NEC 01;power=10,volup=0E,voldown=0F,mute=17,chup=0C,chdown=0D,input=12,home=11,menu=15,exit=16,ok=1D,up=19,down=1A,left=1B,right=1C,playpause=57,info=13,0=00,1=01,2=02,3=03,4=04,5=05,6=06,7=07,8=08,9=09
+tv;continentaledison;Continental Edison, Telefunken, Elitelux, Neo, Platinum;NECX 007F;power=15EA,volup=1BE4,voldown=1AE5,mute=16E9,chup=19E6,chdown=18E7,input=12ED,home=42BD,menu=11EE,back=17E8,exit=13EC,ok=10EF,up=0CF3,down=0DF2,left=0FF0,right=0EF1,playpause=4AB5,info=14EB,0=00FF,1=01FE,2=02FD,3=03FC,4=04FB,5=05FA,6=06F9,7=07F8,8=08F7,9=09F6
+tv;hitachi;Hitachi;RC5 03;power=0C,volup=10,voldown=11,mute=0D,chup=20,chdown=21,input=38,home=30,menu=30,back=0A,exit=25,ok=35,up=14,down=13,left=15,right=16,play=19,pause=31,info=12,0=00,1=01,2=02,3=03,4=04,5=05,6=06,7=07,8=08,9=09
+tv;rca2;RCA, Manta;NEC A0;power=5F,volup=40,voldown=5D,mute=1C,chup=03,chdown=1F,input=1A,menu=13,back=10,exit=10,ok=55,up=59,down=51,left=56,right=14,play=4D,pause=4D,info=1B
+tv;jvc;JVC, Strong;SAM 0E;power=0C,volup=14,voldown=15,mute=0D,chup=12,chdown=13,input=0F,home=78,menu=11,back=BB,exit=B5,ok=46,up=42,down=43,left=44,right=45,0=00,1=01,2=02,3=03,4=04,5=05,6=06,7=07,8=08,9=09
+tv;bauhn;Bauhn, Akai;NECX 0172;power=1EE1,volup=0AF5,voldown=06F9,mute=5CA3,chup=48B7,chdown=44BB,input=07F8,menu=1CE3,exit=18E7,ok=5FA0,up=03FC,down=5EA1,left=02FD,right=40BF,playpause=4EB1,info=0CF3,0=13EC,1=1AE5,2=1FE0,3=58A7,4=16E9,5=1BE4,6=54AB,7=12ED,8=17E8,9=50AF
+tv;viano;Viano, Continental Edison, GVA;NECX 007F;power=1EE1,volup=0AF5,voldown=06F9,mute=5CA3,input=07F8,menu=1CE3,back=4CB3,exit=5DA2,ok=5FA0,up=03FC,down=5EA1,left=02FD,right=40BF,play=53AC,pause=53AC,info=0FF0
+tv;sanyo;Sanyo;NEC 38;power=12,volup=0E,voldown=0F,mute=18,chup=0A,chdown=0B,input=13,menu=17,exit=53,ok=54,up=4E,down=4F,left=1F,right=1E,info=0C,0=00,1=01,2=02,3=03,4=04,5=05,6=06,7=07,8=08,9=09
+tv;soniq;Soniq;NECX 72DD;power=0EF1,volup=49B6,voldown=43BC,mute=1AE5,chup=51AE,chdown=4DB2,input=1EE1,menu=03FC,back=47B8,exit=5DA2,ok=5CA3,up=44BB,down=1DE2,left=1CE3,right=48B7,play=00FF,pause=57A8,info=4CB3,0=4BB4,1=13EC,2=10EF,3=11EE,4=0FF0,5=0CF3,6=0DF2,7=0BF4,8=08F7,9=09F6
+tv;emerson;Emerson, Funai;NECX 84E0;power=20DF,volup=609F,voldown=619E,mute=649B,chup=50AF,chdown=51AE,input=40BF,menu=708F,back=7887,exit=7986,ok=7788,up=738C,down=748B,left=7689,right=758A,playpause=EE11,info=9B64,0=00FF,1=01FE,2=02FD,3=03FC,4=04FB,5=05FA,6=06F9,7=07F8,8=08F7,9=09F6
+tv;lg2;LG;NECX 6969;power=01FE,volup=0AF5,voldown=0BF4,mute=0EF1,input=16E9,home=02FD,back=08F7,ok=07F8,up=03FC,down=04FB,left=05FA,right=06F9
+tv;hotel;Hotel;NEC 6E;power=02,volup=06,voldown=0C,mute=04,chup=08,chdown=0E,input=37,menu=18,back=3A,exit=3B,ok=0A,up=07,down=0D,left=09,right=0B,playpause=23,info=38
+tv;samsung3;Samsung;SAM 07;on=02,off=98,volup=07,voldown=0B,mute=0F,chup=12,chdown=10,input=01,home=79,menu=1A,back=58,exit=2D,ok=68,up=60,down=61,left=65,right=62,play=47,pause=4A,info=1F
+tv;dyon;DYON, Wbox;NECX 4040;power=0AF5,volup=15EA,voldown=1CE3,mute=0FF0,chup=1FE0,chdown=1EE1,input=48B7,home=1AE5,menu=42BD,back=47B8,exit=0CF3,ok=0DF2,up=0BF4,down=0EF1,left=10EF,right=11EE,0=45BA,1=01FE,2=02FD,3=03FC,4=04FB,5=05FA,6=06F9,7=07F8,8=08F7,9=09F6
+tv;continentaledison2;Continental Edison, Sencor;NEC 40;power=0B,volup=13,voldown=12,mute=14,chup=11,chdown=10,input=0F,menu=15,exit=30,ok=2F,up=2B,down=2C,left=2D,right=2E,info=0A,0=00,1=01,2=02,3=03,4=04,5=05,6=06,7=07,8=08,9=09
+tv;magnavox;Magnavox;NECX 837A;power=0800,volup=0200,voldown=0300,mute=0900,chup=0000,chdown=0100,menu=0B00,info=0400,0=1000,1=1100,2=1200,3=1300,4=1400,5=1500,6=1600,7=1700,8=1800,9=1900
+tv;manta;Manta;NECX 00BF;power=00FF,volup=48B7,voldown=49B6,mute=01FE,chup=4AB5,chdown=4BB4,input=16E9,menu=40BF,exit=15EA,ok=10EF,up=13EC,down=14EB,left=11EE,right=12ED
+tv;emerson2;Emerson, Magnavox;NECX 8722;power=E01F,volup=F00F,voldown=F10E,mute=F30C,chup=D02F,chdown=C837,menu=EF10,back=738C,ok=CD32,up=F609,down=F708,left=C738,right=C639,play=5EA1,pause=5BA4,info=CF30,0=E916,1=DF20,2=E11E,3=E21D,4=E31C,5=E41B,6=E51A,7=E619,8=E718,9=E817
+tv;awa;AWA, BBK;NECX 00DF;power=1CE3,volup=4BB4,voldown=4FB0,mute=08F7,chup=09F6,chdown=05FA,input=17E8,menu=18E7,back=10EF,exit=0AF5,ok=06F9,up=1AE5,down=48B7,left=47B8,right=07F8,play=5AA5,pause=52AD,info=58A7,0=0CF3,1=54AB,2=16E9,3=15EA,4=50AF,5=12ED,6=11EE,7=4CB3,8=0EF1,9=0DF2
+tv;philips3;Philips;NECX 00BD;power=01FE,volup=0CF3,voldown=10EF,mute=04FB,chup=18E7,chdown=1CE3,input=08F7,menu=0AF5,ok=0DF2,up=0BF4,down=0FF0
+tv;lg3;LG;NECX 04F4;power=08F7,volup=02FD,voldown=03FC,mute=09F6,input=0BF4,menu=43BC,back=28D7,ok=44BB,up=40BF,down=41BE,left=07F8,right=06F9
+tv;grandin;Grandin;NEC 80;power=12,volup=1A,voldown=1E,mute=10,input=14,menu=5B,back=44,ok=0A,up=19,down=1D,left=46,right=47,1=01,2=02,3=03,4=04,5=05,6=06,7=07,8=08,9=09
+tv;hitachi2;Hitachi;NEC 50;power=12,volup=1A,voldown=1E,mute=10,chup=1B,chdown=1F,input=14,menu=49,back=40,exit=44,ok=0A,up=19,down=1D,left=46,right=47,play=57,pause=48,info=16,0=00,1=01,2=02,3=03,4=04,5=05,6=06,7=07,8=08,9=09
+tv;hitachi3;Hitachi;NEC 50;power=17,volup=12,voldown=15,mute=0B,chup=19,chdown=18,input=09,home=7E,menu=53,exit=64,ok=2E,up=70,down=71,left=73,right=72,play=46,pause=61,info=10,0=0C,1=0D,2=0E,3=0F,4=1C,5=1D,6=1E,7=1F,8=04,9=05
+tv;hotel2;Hotel;NECX ADED;power=B54A,volup=BA45,voldown=BB44,mute=C53A,chup=B04F,chdown=B14E,home=CA35,menu=A55A,ok=B34C,up=B24D,down=B44B,left=A956,right=BD42
+tv;sony2;Sony;SONY12 01;power=2E,off=2F,volup=12,voldown=13,input=25,menu=60,exit=SONY15:97:23,ok=65,up=74,down=75,left=34,right=33
+tv;soniq2;Soniq;NECX 72DD;power=10EF,volup=58A7,voldown=5BA4,mute=11EE,chup=5EA1,chdown=56A9,input=1FE0,menu=5CA3,exit=54AB,ok=5AA5,up=5EA1,down=56A9,left=5BA4,right=58A7,info=08F7,0=1AE5,1=0EF1,2=06F9,3=0FF0,4=12ED,5=07F8,6=13EC,7=16E9,8=02FD,9=17E8
+tv;mivar;Mivar;NECX 00FB;power=0AF5,volup=58A7,voldown=4BB4,mute=0FF0,chup=1FE0,chdown=1EE1,input=41BE,menu=1BE4,exit=4CB3,ok=4AB5,up=0BF4,down=0EF1,left=10EF,right=11EE
+tv;bgh;BGH;NECX 00BF;power=03FC,volup=16E9,voldown=1AE5,mute=15EA,input=1EE1,menu=1CE3,info=46B9,1=00FF,2=01FE
+tv;strong;Strong;NEC A0;power=1C,volup=40,voldown=5D,mute=5F,chup=03,chdown=1F,input=1A,menu=5A,back=13,exit=10,ok=55,up=59,down=51,left=56,right=14,playpause=09,info=18,0=44,1=53,2=50,3=12,4=4F,5=4C,6=0E,7=4B,8=48,9=0A
+tv;strong2;Strong;NEC 01;power=1C,volup=4B,voldown=4F,mute=08,chup=09,chdown=05
+tv;sharp2;Sharp;NEC 28;power=0B,volup=0E,voldown=0F,mute=10,chup=0C,chdown=0D,0=09,1=00,2=01,3=02,4=03,5=04,6=05,7=06,8=07,9=08
+tv;hotel3;Hotel;NECX 6446;power=5DA2,volup=D728,voldown=D827,mute=D02F,chup=DE21,chdown=DB24,input=20DF,menu=D926,back=D52A,exit=E41B,ok=38C7,up=C23D,down=C43B,left=C13E,right=C33C,playpause=DA25,info=D12E,0=0BF4,1=02FD,2=03FC,3=04FB,4=05FA,5=06F9,6=07F8,7=08F7,8=09F6,9=0AF5
+tv;tcl3;TCL;NECX EAC7;power=9768,volup=0FF0,voldown=10EF,mute=20DF,home=03FC,back=6699,ok=2AD5,up=19E6,down=33CC,left=1EE1,right=2DD2,playpause=4CB3
+tv;matsui;Matsui;SAM 17;power=14,volup=12,voldown=13,mute=15,chup=10,chdown=11,0=09,1=00,2=01,3=02,4=03,5=04,6=05,7=06,8=07,9=08
+tv;hotel4;Hotel;NEC 01;power=40,volup=18,voldown=10,mute=41,home=11,menu=43,back=19,ok=13,down=1A,left=51,right=50,playpause=5A
+tv;hotel5;Hotel;NECX 4040;power=0A00,volup=1500,voldown=1C00,mute=0F00,chup=1F00,chdown=1E00,input=4800,home=1A00,menu=1200,back=4700,ok=0D00,up=0B00,down=0E00,left=1000,right=1100,play=1300,pause=1B00,info=4400,0=4500,1=0100,2=0200,3=0300,4=0400,5=0500,6=0600,7=0700,8=0800,9=0900
+tv;medion;Medion;NEC 19;power=18,volup=4F,voldown=0D,mute=56,chup=4C,chdown=0F,exit=12,playpause=46,info=1A
+tv;nec;NEC;NEC 38;power=01,volup=0C,voldown=10,mute=04,chup=18,chdown=1C,input=05,menu=0A,exit=07,ok=0D,up=0B,down=0F,left=49,right=4A,playpause=4E,info=02,0=41,1=15,2=16,3=17,4=19,5=1A,6=1B,7=1D,8=1E,9=1F
+tv;gigabyte;Gigabyte;NEC 00;power=1A,volup=11,voldown=33
+tv;tevion;Tevion;NEC 00;power=1C,volup=4B,voldown=4F,mute=08,chup=09,chdown=05,input=17,menu=18,back=49,exit=0A,ok=06,up=1A,down=48,left=47,right=07
+tv;panasonic2;Panasonic;SAM 3E;power=0C,volup=14,voldown=15,mute=0D,chup=12,chdown=13,input=0F,menu=78,back=64,up=42,left=44,play=61,pause=63,info=16,0=00,1=01,2=02,3=03,4=04,5=05,6=06,7=07,8=08,9=09
+tv;starwind;Starwind;NECX 007F;power=F30C,volup=EF10,voldown=F00F,mute=EE11,input=E718,home=E01F,menu=ED12,back=E31C,ok=E817,up=EC13,down=EB14,left=EA15,right=E916,playpause=BC43
+tv;bush;Bush;NEC 08;power=D7,volup=80,voldown=8E,mute=DF,chup=83,chdown=86,input=B1,menu=D4,exit=DC,ok=9B,up=92,down=D8,left=97,right=9F,playpause=C8,info=8A,0=D9,1=95,2=99,3=9D,4=D6,5=DA,6=DE,7=96,8=9A,9=9E
+tv;daewoo;Daewoo;NEC 80;power=82,volup=9F,voldown=8B,mute=D0,chup=9B,chdown=8F
+tv;hotel6;Hotel;NECX 04B9;power=00FF,volup=16E9,voldown=17E8,mute=1AE5,chup=14EB,chdown=15EA,input=1DE2,menu=1BE4,exit=18E7,ok=1CE3,up=10EF,down=11EE,left=12ED,right=13EC
+tv;kraft;Kraft;NECX 013E;power=0AF5,volup=1EE1,voldown=5FA0,mute=0BF4,chup=1FE0,chdown=5CA3,input=55AA,home=59A6,menu=57A8,exit=54AB,ok=5AA5,up=5EA1,down=56A9,left=5BA4,right=58A7
+tv;hotel7;Hotel;NECX 857C;power=807F,volup=8F70,voldown=936C,mute=9768,chup=8D72,chdown=916E,menu=906F,back=9D62,ok=956A,up=9867,down=9966,left=9B64,right=9A65
+fan;atomberg;Atomberg;NECX 00F3;power=916E,1=8B74,2=906F,3=8A75,4=936C,5=8877,boost=8F70,sleep=8E71,timer=9669,light=9768
+fan;superfan;Superfan, Versa Drives;NECX 00DF;power=9867,1=946B,2=9966,3=956A,4=9A65,5=9669,breeze=9C63,timer=9F60,timer2=9F60,timer6=9E61
+fan;orient;Orient;NECX 6B94;on=01FE,off=02FD,1=03FC,2=04FB,3=05FA,4=06F9,5=07F8,timer=08F7,light=0BF4
+fan;orient2;Orient, Orient Aeroslim;NECX 8C73;on=00FF,off=10EF,1=04FB,2=05FA,3=06F9,4=07F8,5=08F7,boost=0FF0,light=13EC,timer=15EA,timer2=15EA,timer4=0EF1,timer6=16E9,timer8=11EE
+fan;activa;Activa;NECX 5AA5;power=01FE,1=02FD,2=03FC,3=04FB,4=05FA,5=06F9,6=07F8,light=0AF5
+fan;goldmedal;Goldmedal;NECX 5A95;power=01FE,1=02FD,2=03FC,3=04FB,4=05FA,5=06F9,sleep=07F8,light=0CF3
+fan;honeywellfan;Honeywell;NEC 01;power=1D,speed=1A,swing=18,timer=0D,mode=08
+fan;hitachifan;Hitachi;NECX 8221;power=1FE0,timer=07F8,swing=0FF0
+fan;toshibafan;Toshiba;NECX 4B14;power=807F,mode=20DF,swing=C03F,timer=A05F
+fan;woozoofan;Woozoo;NECX 80DE;power=00FF,swing=15EA,slower=10EF,faster=08F7,mode=09F6,light=0DF2
+fan;silvercrestfan;Silver Crest, Eton, Ufesa;NEC 00;power=46,speed=44,timer=16,mode=0D,swing=0D
+fan;leaderprofan;LeaderPro, Mycarbon;NEC 30;power=8C,mode=87,timer=86,swing=9C,slower=83,faster=85
+fan;vornadofan;Vornado;NEC 03;power=D8,faster=4F,slower=47,timer=9B,swing=C3
+fan;costcofan;Costco, OmniBreeze;NEC 80;power=1A,speed=01,swing=03,mode=09,timer=07
+fan;tcpfan;TCP, Daewoo;NEC 00;power=45,timer=NEC:02:0C,mode=NEC:04:07,speed=47,swing=1C
+fan;acoolirfan;Acoolir;NEC 80;power=01,faster=05,slower=1B,timer=07,swing=03,sleep=08
+fan;quadsfan;Quads;NEC 30;power=88,swing=83,faster=8C,slower=87,timer=85
+fan;xpelairfan;Xpelair;NECX 00FC;power=807F,speed=857A,mode=817E,timer=8679,swing=827D
+fan;meacofan;Meaco;NEC 80;power=92,faster=89,slower=9F,mode=81,light=9E
+fan;sonnenkoenigfan;Sonnenkoenig;NEC 00;power=62,speed=22,swing=C2,timer=68,mode=B0
+fan;hatarifan;Hatari;NEC 02;power=11,speed=0D,timer=09,swing=05,mode=15
+fan;cotechfan;Co Tech;NEC 30;power=97,mode=87,speed=86,timer=9C,swing=95
+fan;bigassfansfan;Big Ass Fans;NECX BAF0;power=03FC,faster=50AF,slower=41BE,timer=40BF,sleep=53AC
+fan;rowentafan;Rowenta;NEC 00;power=19,speed=11,swing=0E,timer=05
+fan;rowentafan2;Rowenta;NEC 00;power=1C,swing=18,speed=19,timer=40
+fan;kinzofan;Kinzo;NEC 80;power=12,swing=06,speed=05,timer=1F
+fan;koenicfan;KOENIC;NEC 00;power=4A,speed=42,light=52,timer=49
+fan;cascadefan;Cascade;NEC 00;power=40,mode=43,timer=15
+fan;laskofan;Lasko;NEC 01;power=83,speed=87,timer=8B

@@ -11,24 +11,27 @@ import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
+import android.os.Build;
 import android.text.Layout;
 import android.text.StaticLayout;
 import android.text.TextPaint;
 import android.text.TextUtils;
+import android.util.Log;
 
 /**
- * How the island looks and moves: a piece of frosted glass that grows out of a small circle into the big panel and back.
+ * How the island looks and moves: a piece of glass that grows out of a small circle into the big panel and back. The glass is clear,
+ * without any tint or colour: the page itself is seen through it, bent at the edge (Lens), and fades only right behind the letters. Or
+ * it's frosted all over. The eye in it says what Talkpoint is doing: open, wider with your voice, looking around, closed.
  *
- * The glass is neutral. Only a breath of colour says what Talkpoint is doing: none when it's awake, cool when it's
- * listening, warm when it's thinking, and dim when it's asleep. The eye in it says the same without colour: open, wider with
- * your voice, looking around, closed.
+ * Frosted glass says it with a breath of colour as well: none when it's awake, cool when it's listening, warm when it's thinking, and
+ * dim when it's asleep.
  *
  * Everything is in screen pixels. It knows nothing of windows, which are Island's business. [feature: glass island]
  */
 final class IslandFace {
 
     /** In dp. The circle sits just under the status bar, so it covers neither the camera, the clock nor the kill button. */
-    static final float CIRCLE = 28, STRIP = 32, PANEL = 212, EDGE = 12, GAP = 4;
+    static final float CIRCLE = 32, STRIP = 34, PANEL = 212, EDGE = 12, GAP = 4, RIM = 5;
     private static final float ROUND = 34, WIDEST = 560, PAD = 22, HEAD = 27, WORDS_AT = 51;
 
     private static final class Look {
@@ -43,6 +46,10 @@ final class IslandFace {
     private static final Look[] LIGHT = {
             new Look(0x8A919E, 0x5B6270, 0, 0, 0.9f), new Look(0x7C8698, 0x4F5768, 0.05f, 0.05f, 0.78f), new Look(0xFFFFFF, 0x1C2027, 0, 0.10f, 1),
             new Look(0x4AA5F2, 0x1B5F9E, 0.07f, 0.22f, 1), new Look(0xF2A63C, 0x8E5508, 0.08f, 0.24f, 1)};
+
+    /** Clear glass has no colour, whatever it's doing. */
+    private static final Look[] CLEAR_DARK = {new Look(0xFFFFFF, 0xD5D9E1, 0, 0, 0.9f), new Look(0xFFFFFF, 0xE6E8EC, 0, 0, 0.8f), new Look(0xFFFFFF, 0xFFFFFF, 0, 0, 1), new Look(0xFFFFFF, 0xFFFFFF, 0, 0, 1), new Look(0xFFFFFF, 0xFFFFFF, 0, 0, 1)};
+    private static final Look[] CLEAR_LIGHT = {new Look(0xFFFFFF, 0x5B6270, 0, 0, 0.9f), new Look(0xFFFFFF, 0x3A3F48, 0, 0, 0.8f), new Look(0xFFFFFF, 0x15171B, 0, 0, 1), new Look(0xFFFFFF, 0x15171B, 0, 0, 1), new Look(0xFFFFFF, 0x15171B, 0, 0, 1)};
 
     /** Moves the way things do: quickly at first, then it settles. It can be sent elsewhere at any moment. */
     private static final class Spring {
@@ -72,7 +79,7 @@ final class IslandFace {
     private final RectF full = new RectF();               // the panel when it's open
 
     private final Spring w = new Spring(), h = new Spring(), up = new Spring();
-    private final Fade panel = new Fade(), strip = new Fade(), swap = new Fade(), open = new Fade(), busy = new Fade(), off = new Fade(), turned = new Fade(), backdrop = new Fade(), here = new Fade(), red = new Fade();
+    private final Fade panel = new Fade(), strip = new Fade(), swap = new Fade(), open = new Fade(), busy = new Fade(), off = new Fade(), turned = new Fade(), backdrop = new Fade(), here = new Fade(), red = new Fade(), blind = new Fade();
     private float cx, top, stripWide, voice, voiceTo, clear;
     private float glowR, glowG, glowB, inkR, inkG, inkB, tint, light, glass;       // on their way from one mood to the next
     private boolean dark = true, placed, held, stripEnd;      // stripEnd: of live words, the newest ones count
@@ -84,23 +91,58 @@ final class IslandFace {
     private StaticLayout saidBig, answerBig;
     private CharSequence saidSmall = "";
 
-    private Shader baseShader, sheenShader, rimShader, grainShader, glowShader;
+    private Shader baseShader, sheenShader, rimShader, bandShader, grainShader, glowShader;
+    private boolean edged = true;                          // clear, instead of frosted all over
     private int glowOf;
-    private Bitmap back, backBefore;                      // what's behind the panel, already blurred, on phones that can't do that by themselves
-    private BitmapShader backShader, backBeforeShader;
-    private final Rect backAt = new Rect();
+    private Behind back, backBefore;                       // what's behind the glass, on its way from one to the next
+    private final Lens lens;                               // null when Android is too old for it
 
-    IslandFace(float density, float fontScale) {
+    /** A picture of the page, where it belongs on the screen. */
+    private static final class Behind {
+        final BitmapShader soft;
+        final Lens.Pictures lens;
+        Behind(Frost.Page p) {
+            soft = lies(p.soft, p.at);
+            lens = p.near == null || Build.VERSION.SDK_INT < 33 ? null : new Lens.Pictures(lies(p.near, p.at), soft, p.at.left, p.at.top, p.at.width() / (float) p.soft.getWidth(), p.at.height() / (float) p.soft.getHeight());
+        }
+    }
+
+    private static BitmapShader lies(Bitmap b, Rect at) {
+        BitmapShader sh = new BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+        if (Build.VERSION.SDK_INT >= 33) sh.setFilterMode(BitmapShader.FILTER_MODE_LINEAR);
+        Matrix m = new Matrix();
+        m.setScale(at.width() / (float) b.getWidth(), at.height() / (float) b.getHeight());
+        m.postTranslate(at.left, at.top);
+        sh.setLocalMatrix(m);
+        return sh;
+    }
+
+    private int clearness = IslandPlan.CLEAR;              // how see-through clear glass is, in percent
+
+    int clearness() { return clearness; }
+    void clearness(int c) { clearness = Math.max(0, Math.min(IslandPlan.CLEAREST, c)); }
+
+    /** How much haze lies over the page: the same everywhere, so that there's never a patch behind the letters. */
+    private float haze() { return 1 - clearness / 100f; }
+
+    IslandFace(float density, float fontScale, Typeface bigLetters, Typeface smallLetters) {
         dp = density;
         sp = density * Math.max(0.9f, Math.min(1.25f, fontScale));
+        lens = lens();
         line.setStyle(Paint.Style.STROKE);
         line.setStrokeCap(Paint.Cap.ROUND);
-        small.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        big.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        small.setTypeface(smallLetters);
+        big.setTypeface(bigLetters);
+        big.setLetterSpacing(-0.01f);
         w.at = w.to = h.at = h.to = CIRCLE * dp;
         up.feel(300, 0.9f);
         colour(1);
         theme(true);
+    }
+
+    private static Lens lens() {
+        if (Build.VERSION.SDK_INT < 33) return null;
+        try { return new Lens(); } catch (RuntimeException e) { Log.w(TalkService.TAG, "glass: no lens", e); return null; }
     }
 
     // ------------------------------------------------------------------ where it is
@@ -139,6 +181,8 @@ final class IslandFace {
         // Light falls on it from the top left.
         sheenShader = new LinearGradient(0, 0, 1, 1, dark ? new int[] {0x24FFFFFF, 0x08FFFFFF, 0x00FFFFFF, 0x10FFFFFF} : new int[] {0x8CFFFFFF, 0x1FFFFFFF, 0x00FFFFFF, 0x4DFFFFFF}, new float[] {0, 0.34f, 0.62f, 1}, Shader.TileMode.CLAMP);
         rimShader = new LinearGradient(0, 0, 0, 1, dark ? new int[] {0x99FFFFFF, 0x26FFFFFF, 0x1FFFFFFF, 0x4DFFFFFF} : new int[] {0xFFFFFFFF, 0x99FFFFFF, 0x66FFFFFF, 0xCCFFFFFF}, new float[] {0, 0.3f, 0.7f, 1}, Shader.TileMode.CLAMP);
+        // The same light on the thick edge of clear glass: where it comes in and where it leaves, and next to none in between.
+        bandShader = new LinearGradient(0, 0, 1, 1, dark ? new int[] {0xF2FFFFFF, 0x59FFFFFF, 0x2EFFFFFF, 0x59FFFFFF, 0xD9FFFFFF} : new int[] {0xFFFFFFFF, 0xA6FFFFFF, 0x80FFFFFF, 0xA6FFFFFF, 0xFFFFFFFF}, new float[] {0, 0.28f, 0.5f, 0.72f, 1}, Shader.TileMode.CLAMP);
         // What makes it frosted and not just see-through: a fine grain, the same every time.
         int n = 72;
         int[] dots = new int[n * n];
@@ -201,19 +245,29 @@ final class IslandFace {
 
     IslandPlan.Mood mood() { return mood; }
 
+    private boolean turning, turnTo;
+
+    /** White words turn into dark ones or the other way round, halfway through the change to the new page behind them. */
+    void turn(boolean night) { turnTo = night; turning = night != dark; }
+
+    /** Clear at its edge, or frosted all over. */
+    void edged(boolean on) { edged = on; colour(1); }
+
     /** 0 when nothing behind it is blurred, 1 when all of it is: then the glass itself can be thinner. */
     void clear(float c) { clear = c; }
 
-    /** What's behind the panel, small and blurred. null when there's nothing. */
-    void behind(Bitmap b, Rect at) {
-        backBefore = b == null ? null : back;
-        backBeforeShader = b == null ? null : backShader;
-        back = b;
-        backShader = b == null ? null : new BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+    /** What's behind the panel. null when there's nothing to be seen through it yet, or any more. */
+    void behind(Frost.Page p) {
+        backBefore = p == null ? null : back;
+        back = p == null ? null : new Behind(p);
         backdrop.at = 0;
-        backdrop.to = b == null ? 0 : 1;
-        if (b != null) backAt.set(at);
+        backdrop.to = p == null ? 0 : 1;
+        if (p != null) blind.to = 0;
+        if (p == null && turning) { turning = false; theme(turnTo); }
     }
+
+    /** There's no picture of the page to be had, for example in an app that forbids them: the letters get something plain behind them. */
+    void blind(boolean on) { blind.to = on ? 1 : 0; }
 
     boolean hasBehind() { return back != null; }
 
@@ -246,14 +300,16 @@ final class IslandFace {
         busy.step(dt, 0.24f, 0.20f);
         off.step(dt, 0.15f, 0.15f);
         turned.step(dt, 0.12f, 0.12f);
-        backdrop.step(dt, 0.18f, 0.1f);
+        backdrop.step(dt, 0.16f, 0.1f);
+        blind.step(dt, 0.16f, 0.12f);
+        if (turning && backdrop.at >= 0.5f) { turning = false; theme(turnTo); }
         red.step(dt, 0.2f, 0.2f);
         if (form != IslandPlan.Form.CIRCLE) here.at = 1; else if (w.still() && h.still()) here.step(dt, 0.3f, 0.6f);
-        if (backdrop.at == 1) { backBefore = null; backBeforeShader = null; }
+        if (backdrop.at == 1) backBefore = null;
         voice += (voiceTo - voice) * Math.min(1, dt * 14);
         if (Math.abs(voiceTo - voice) < 0.01f) voice = voiceTo;
         boolean colours = colour(Math.min(1, dt * 9));
-        return !(w.still() && h.still() && panel.still() && strip.still() && swap.still() && open.still() && busy.still() && off.still() && turned.still() && backdrop.still() && here.still() && red.still() && up.still() && voice == voiceTo && !colours) || busy.at > 0 && !held;
+        return !(w.still() && h.still() && panel.still() && strip.still() && swap.still() && open.still() && busy.still() && off.still() && turned.still() && backdrop.still() && blind.still() && here.still() && red.still() && up.still() && voice == voiceTo && !colours) || busy.at > 0 && !held;
     }
 
     /** 0 while it's a circle, 1 when the panel is all the way open. */
@@ -262,7 +318,7 @@ final class IslandFace {
     boolean circle() { return form == IslandPlan.Form.CIRCLE && w.at < (CIRCLE + 0.7f) * dp && h.at < (CIRCLE + 0.7f) * dp && panel.at == 0 && strip.at == 0; }
 
     private boolean colour(float k) {
-        Look l = (dark ? DARK : LIGHT)[mood.ordinal()];
+        Look l = (edged ? dark ? CLEAR_DARK : CLEAR_LIGHT : dark ? DARK : LIGHT)[mood.ordinal()];
         float far = 0;
         far = Math.max(far, Math.abs(glowR - (glowR = near(glowR, l.glow >> 16 & 255, k)))); far = Math.max(far, Math.abs(glowG - (glowG = near(glowG, l.glow >> 8 & 255, k)))); far = Math.max(far, Math.abs(glowB - (glowB = near(glowB, l.glow & 255, k))));
         far = Math.max(far, Math.abs(inkR - (inkR = near(inkR, l.ink >> 16 & 255, k)))); far = Math.max(far, Math.abs(inkG - (inkG = near(inkG, l.ink >> 8 & 255, k)))); far = Math.max(far, Math.abs(inkB - (inkB = near(inkB, l.ink & 255, k))));
@@ -290,16 +346,71 @@ final class IslandFace {
         if (seen == 0) return;
         box.set(cx - wide / 2, y, cx + wide / 2, y + high);
         float r = Math.min(Math.min(wide, high) / 2, ROUND * dp);
-        glass(c, box, r, seen);
+        glass(c, box, r, seen, y);
         float grown = smooth((high - STRIP * dp) / (70 * dp));                      // the eye moves from the middle to the corner
         float ex = box.left + mix(Math.min(high, STRIP * dp) / 2, (PAD + 7) * dp, grown), ey = y + mix(Math.min(high, STRIP * dp) / 2, HEAD * dp, grown);
-        if (red.at < 1) eye(c, ex, ey, mix(1, 1.18f, grown), seen * (1 - red.soft()));
+        if (red.at < 1) eye(c, ex, ey, mix(1, 1.18f, grown), seen * (1 - red.soft()), 1 - grown);
         if (red.at > 0) Overlay.mark(c, ex, ey, 8.6f * dp * mix(1, 1.1f, grown) * mix(0.6f, 1, red.soft()), seen * red.soft(), fill);
         if (strip.at > 0) stripWords(c, seen);
         if (panel.at > 0) panelWords(c, y, seen);
     }
 
-    private void glass(Canvas c, RectF s, float r, float seen) {
+    /**
+     * One even sheet of glass. The page itself is seen through it, bent at the edge, and light runs along the edge. There's no tint,
+     * whatever Talkpoint is doing, and nothing behind the letters that isn't everywhere. Where no picture of the page can be had, one
+     * plain colour lies over all of it instead.
+     */
+    private void clearGlass(Canvas c, RectF s, float r, float seen) {
+        float solid = glass * seen, words = Math.max(strip.soft(), panel.soft()) * (1 - turned.soft()), got = back == null ? 0 : backdrop.soft(), plain = words * blind.soft() * Math.max(0.8f, haze());
+        if (lens != null && c.isHardwareAccelerated()) {
+            boolean two = backBefore != null && backBefore.lens != null && got < 1;
+            if (two) lens.draw(c, s, r, dp, backBefore.lens, 1, words * haze(), 0, dark, 0, 1, solid);
+            lens.draw(c, s, r, dp, back == null ? null : back.lens, got, words * haze(), plain, dark, 1, two ? 0 : 1, solid);
+        } else {
+            line.setShader(null);
+            line.setStrokeWidth(dp);
+            line.setColor(colour(0, 0, 0, 0.16f * solid));
+            edge.set(s);
+            edge.inset(-0.5f * dp, -0.5f * dp);
+            c.drawRoundRect(edge, r + 0.5f * dp, r + 0.5f * dp, line);
+            m.setScale(s.width(), s.height());
+            m.postTranslate(s.left, s.top);
+            bandShader.setLocalMatrix(m);
+            line.setShader(bandShader);
+            line.setStrokeWidth(1.2f * dp);
+            line.setColor(0xFFFFFFFF);
+            for (int k = 0; k < 4; k++) {
+                float d = (0.6f + 1.1f * k) * dp, q = Math.max(1, r - d);
+                if (s.height() < 2 * d + 2 * dp) break;
+                line.setAlpha(Math.round(255 * solid * (k == 0 ? 0.95f : 0.26f / k)));
+                edge.set(s);
+                edge.inset(d, d);
+                c.drawRoundRect(edge, q, q, line);
+            }
+            line.setShader(null);
+        }
+        if (lens == null && words > 0) {                                    // Android 12 and older has no lens, so there it's the plain colour as well
+            fill.setShader(null);
+            fill.setColor(dark ? colour(17, 19, 23, 0.8f * words * seen) : colour(250, 251, 253, 0.8f * words * seen));
+            c.drawRoundRect(s, r, r, fill);
+        }
+        if (turned.at > 0) { fill.setShader(null); fill.setColor(dark ? colour(255, 255, 255, 0.95f * turned.soft() * seen) : colour(16, 19, 25, 0.95f * turned.soft() * seen)); c.drawRoundRect(s, r, r, fill); }
+    }
+
+    /** Light from the eye, a little more of it with a voice. */
+    private void shine(Canvas c, RectF s, float r, float solid) {
+        float strong = light * (0.75f + 0.5f * voice) * (mood == IslandPlan.Mood.THINKING ? 0.86f + 0.14f * (float) Math.sin(clock / 260.0) : 1);
+        int now = colour(glowR, glowG, glowB, 1);
+        if (glowShader == null || now != glowOf) { glowOf = now; glowShader = new RadialGradient(0, 0, 1, new int[] {now, now & 0xFFFFFF | 0x66000000, now & 0xFFFFFF}, new float[] {0, 0.42f, 1}, Shader.TileMode.CLAMP); }
+        float reach = Math.max(s.height() * 0.95f, s.width() * 0.52f), wander = mood == IslandPlan.Mood.THINKING ? (float) Math.sin(clock / 620.0) * 0.10f * s.width() * busy.at : 0;
+        m.setScale(reach, reach * 0.86f);
+        m.postTranslate(s.left + Math.min(s.width() / 2, (PAD + 7) * dp) + Math.max(0, wander + 0.10f * s.width() * busy.at), s.top + Math.min(s.height() / 2, HEAD * dp));
+        glowShader.setLocalMatrix(m);
+        piece(c, s, r, glowShader, strong * solid);
+    }
+
+    private void glass(Canvas c, RectF s, float r, float seen, float y) {
+        if (edged) { clearGlass(c, s, r, seen); return; }
         float solid = glass * seen * (s.width() < 40 * dp ? 0.86f : 1), thin = Math.max(clear, back == null ? 0 : backdrop.soft());
         // Dark hairline outside, so that it has an edge on a white page too.
         line.setShader(null);
@@ -309,8 +420,8 @@ final class IslandFace {
         edge.inset(-0.5f * dp, -0.5f * dp);
         c.drawRoundRect(edge, r + 0.5f * dp, r + 0.5f * dp, line);
         if (back != null) {
-            if (backBeforeShader != null) behind(c, s, r, backBeforeShader, backBefore, seen);
-            behind(c, s, r, backShader, back, seen * backdrop.soft());
+            if (backBefore != null) behind(c, s, r, backBefore, seen);
+            behind(c, s, r, back, seen * backdrop.soft());
         }
         // The glass itself: thinner where there's something blurred to look at.
         m.setScale(1, s.height());
@@ -319,15 +430,7 @@ final class IslandFace {
         piece(c, s, r, baseShader, solid * mix(1, dark ? 0.77f : 0.70f, thin));
         if (strip.at > 0) { fill.setShader(null); fill.setColor(dark ? colour(26, 29, 36, 0.55f * strip.soft() * solid) : colour(255, 255, 255, 0.6f * strip.soft() * solid)); c.drawRoundRect(s, r, r, fill); }      // words need more to stand on
         if (tint > 0) { fill.setShader(null); fill.setColor(colour(glowR, glowG, glowB, tint * solid)); c.drawRoundRect(s, r, r, fill); }
-        // Light from the eye, a little more of it with a voice.
-        float strong = light * (0.75f + 0.5f * voice) * (mood == IslandPlan.Mood.THINKING ? 0.86f + 0.14f * (float) Math.sin(clock / 260.0) : 1);
-        int now = colour(glowR, glowG, glowB, 1);
-        if (glowShader == null || now != glowOf) { glowOf = now; glowShader = new RadialGradient(0, 0, 1, new int[] {now, now & 0xFFFFFF | 0x66000000, now & 0xFFFFFF}, new float[] {0, 0.42f, 1}, Shader.TileMode.CLAMP); }
-        float reach = Math.max(s.height() * 0.95f, s.width() * 0.52f), wander = mood == IslandPlan.Mood.THINKING ? (float) Math.sin(clock / 620.0) * 0.10f * s.width() * busy.at : 0;
-        m.setScale(reach, reach * 0.86f);
-        m.postTranslate(s.left + Math.min(s.width() / 2, (PAD + 7) * dp) + Math.max(0, wander + 0.10f * s.width() * busy.at), s.top + Math.min(s.height() / 2, HEAD * dp));
-        glowShader.setLocalMatrix(m);
-        piece(c, s, r, glowShader, strong * solid);
+        shine(c, s, r, solid);
         m.setScale(s.width(), Math.max(s.height(), s.width() * 0.42f));
         m.postTranslate(s.left, s.top);
         sheenShader.setLocalMatrix(m);
@@ -356,23 +459,23 @@ final class IslandFace {
         fill.setShader(null);
     }
 
-    private void behind(Canvas c, RectF s, float r, BitmapShader sh, Bitmap b, float a) {
+    private void behind(Canvas c, RectF s, float r, Behind b, float a) {
         if (a <= 0) return;
-        m.setScale(backAt.width() / (float) b.getWidth(), backAt.height() / (float) b.getHeight());
-        m.postTranslate(backAt.left, backAt.top);
-        sh.setLocalMatrix(m);
-        pic.setShader(sh);
+        pic.setShader(b.soft);
         pic.setAlpha(Math.round(255 * a));
         c.drawRoundRect(s, r, r, pic);
     }
 
     /** An eye: open when it's awake, wider with a voice, looking around while it thinks, closed when it's asleep. */
-    private void eye(Canvas c, float x, float y, float size, float seen) {
+    private void eye(Canvas c, float x, float y, float size, float seen, float alone) {
         float t = turned.soft(), rr = dark ? mix(inkR, 14, t) : mix(inkR, 255, t), gg = dark ? mix(inkG, 16, t) : mix(inkG, 255, t), bb = dark ? mix(inkB, 20, t) : mix(inkB, 255, t);
         float a = seen * mix(0.85f, 0.96f, open.at), b = busy.soft(), o = open.soft(), v = mood == IslandPlan.Mood.ASLEEP ? 0 : voice;
         float r = (5.4f + 2.9f * v) * dp * size;
         edge.set(x - r, y - r, x + r, y + r);
         line.setStrokeWidth((1.7f + 0.7f * v) * dp * size);
+        // As a small circle it may lie on anything, so it brings a little of the opposite with it. In the open glass there's nothing around it.
+        int other = edged && t < 0.5f && alone > 0.02f ? dark ? colour(0, 0, 0, 0.42f * a * alone) : colour(255, 255, 255, 0.55f * a * alone) : 0;
+        if (other != 0) { line.setShadowLayer(2.4f * dp, 0, 0, other); fill.setShadowLayer(2.4f * dp, 0, 0, other); }
         float sweep = mix(mix(130, 360, o), 104, b), middle = mix(90, clock / 3.1f % 360, b);
         if (b > 0) { line.setColor(colour(rr, gg, bb, a * 0.26f * b)); c.drawCircle(x, y, r, line); }
         line.setColor(colour(rr, gg, bb, a));
@@ -382,6 +485,7 @@ final class IslandFace {
         fill.setColor(colour(rr, gg, bb, a * o * (1 - off.at)));
         c.drawCircle(x, y, (1.75f + 0.9f * v) * dp * size * mix(0.3f, 1, o), fill);
         if (off.at > 0) { float k = r * 1.05f * off.at; line.setColor(colour(rr, gg, bb, a)); c.drawLine(x - k, y + k, x + k, y - k, line); }
+        if (other != 0) { line.clearShadowLayer(); fill.clearShadowLayer(); }
     }
 
     private void words(TextPaint p, float a) {
@@ -390,8 +494,10 @@ final class IslandFace {
         shade(p, dark ? a * (1 - t) : 0);
     }
 
-    /** White letters on glass with a white page behind it need a little shade around them. */
-    private void shade(TextPaint p, float a) { if (a <= 0) p.clearShadowLayer(); else p.setShadowLayer(3.5f * dp, 0, 0.5f * dp, colour(0, 0, 0, 0.5f * a)); }
+    /** White letters on glass with something bright behind it need a little shade around them. Dark ones have nothing around them. */
+    private void shade(TextPaint p, float a) {
+        if (a <= 0) p.clearShadowLayer(); else p.setShadowLayer(3.5f * dp, 0, 0.5f * dp, colour(0, 0, 0, (edged ? 0.32f : 0.5f) * a));
+    }
 
     private void stripWords(Canvas c, float seen) {
         small.setTextSize(14.5f * sp);
@@ -416,7 +522,7 @@ final class IslandFace {
         c.drawText(label, 0, label.length(), x + 25 * dp, ly, small);
         if (!note.isEmpty()) {
             small.setTextSize(11 * sp);
-            words(small, 0.5f * a);
+            words(small, (edged ? 0.7f : 0.5f) * a);
             small.setTextAlign(Paint.Align.RIGHT);
             CharSequence n = TextUtils.ellipsize(note, small, width * 0.6f, TextUtils.TruncateAt.END);
             c.drawText(n, 0, n.length(), box.right - PAD * dp, ly, small);
@@ -433,7 +539,7 @@ final class IslandFace {
         if (k > 0) {
             float late = smooth((k - 0.25f) / 0.75f);
             small.setTextSize(15.5f * sp);
-            words(small, 0.76f * a * late);
+            words(small, (edged ? 0.9f : 0.76f) * a * late);
             if (saidSmall.length() > 0) c.drawText(saidSmall, 0, saidSmall.length(), x, y + (WORDS_AT + 13) * dp, small);
             if (answerBig != null) {
                 words(answerBig.getPaint(), 0.97f * a * late);
@@ -446,7 +552,7 @@ final class IslandFace {
 
     private float answerAt() { return saidSmall.length() > 0 ? WORDS_AT + 27 : WORDS_AT; }
 
-    private static final float[] SIZES = {34, 30, 26, 22.5f, 19.5f, 17};
+    private static final float[] SIZES = {32, 28.5f, 25, 22, 19, 17};
 
     private void lay(float width) {
         if (saidBig == null && !said.isEmpty()) {

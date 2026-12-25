@@ -37,8 +37,8 @@ import java.util.TreeMap;
  */
 final class Writer implements Keys.Book {
 
-    static final String PREF_CLICKS = "tongue_clicks";
-    private static final String DETAILS = "my_details", FIXES = "learned_fixes", COUNTS = "fix_counts", PREF_WARNED = "typing_mode_warned";
+    static final String PREF_CLICKS = "tongue_clicks", PREF_MY_CLICK = "my_click";
+    private static final String DETAILS = "my_details", FIXES = "learned_fixes", COUNTS = "fix_counts", PREF_WARNED = "typing_mode_warned", PREF_HINTS = "keep_typing_hints";
     private static final long TYPING_IDLE_MS = 20_000;
     private static final int LEARN_AFTER = 3, MOST_WORDS = 99;
 
@@ -209,12 +209,15 @@ final class Writer implements Keys.Book {
 
     // ------------------------------------------------------------------ typing words
 
-    /** Puts words in at the cursor. The box may only just have been tapped, so wait for its keyboard connection. */
-    void type(String said, int tries) {
+    void type(String said, int tries) { type(said, tries, false); }
+
+    /** Puts words in at the cursor. The box may only just have been tapped, so wait for its keyboard connection. on: what's said after that is typed as well. */
+    void type(String said, int tries, boolean on) {
         Box b = box();
-        if (Build.VERSION.SDK_INT >= 33 && (b == null || !b.live) && tries > 0) { s.main.postDelayed(() -> type(said, tries - 1), 120); return; }
+        if (Build.VERSION.SDK_INT >= 33 && (b == null || !b.live) && tries > 0) { s.main.postDelayed(() -> type(said, tries - 1, on), 120); return; }
         if (b == null) { s.overlay.say("No text box here. Tap one first"); return; }
         put(b, b.secret ? said : Keys.fix(Keys.punctuate(said), fixes()), !b.secret);
+        if (on && !b.secret && keeps() && !typing) keep();                      // [feature: keep typing]
     }
 
     private void put(Box b, String words, boolean natural) {
@@ -247,7 +250,7 @@ final class Writer implements Keys.Book {
     /** How long to wait before acting on these live words, or -1 if they aren't for the keyboard. */
     long settle(String said, boolean byName) {
         String t = Fuzzy.normalize(said);
-        if (typing && !byName) return t.matches("stop|stop it|bas") ? 500 : Math.max(Keys.settle(said, this), 1100);
+        if (typing && !byName) return t.matches("stop|stop it|bas") ? 500 : keeps() && meant(t) != Dictation.Does.TYPE ? 700 : Math.max(Keys.settle(said, this), 1100);
         long ms = Keys.settle(said, this);
         if (ms < 0) return -1;
         Keys k = Keys.parse(said, this);
@@ -294,6 +297,16 @@ final class Writer implements Keys.Book {
             case STOP_TYPING:
                 if (!typing) { s.overlay.say("Typing mode is already off"); return true; }
                 stopTyping("Typing mode is off"); return true;
+            case TEACH_CLICK: teachClick(); return true;                          // [feature: keep typing]
+            case FORGET_CLICK: {                                                  // [feature: keep typing]
+                final SharedPreferences p = s.getSharedPreferences(TalkService.PREFS, Context.MODE_PRIVATE);
+                final String was = p.getString(PREF_MY_CLICK, "");
+                if (was.isEmpty()) { s.overlay.say("I haven't learned your click"); return true; }
+                p.edit().remove(PREF_MY_CLICK).apply();
+                s.setClicks();
+                s.undoWith("forgetting your click", () -> { p.edit().putString(PREF_MY_CLICK, was).apply(); s.setClicks(); });
+                s.overlay.say("Forgot your click. Any tongue click counts now"); return true;
+            }
             case HIDE_KEYBOARD: keyboard(false); return true;
             case SAVE_DETAIL: save(k.from, k.to); return true;
             case SAY_DETAIL: {
@@ -586,31 +599,124 @@ final class Writer implements Keys.Book {
     }
 
     private boolean typing;
-    private final Runnable idle = () -> stopTyping("Nothing said for " + TYPING_IDLE_MS / 1000 + " seconds, so typing mode is off");
+    private final Runnable idle = () -> stopTyping("Nothing said for " + idleMs() / 1000 + " seconds, so typing mode is off");
 
     boolean typing() { return typing; }
 
+    /** Typing goes on until a tongue click. [feature: keep typing] */
+    private boolean keeps() { return Features.on(s, Features.KEEP); }
+
+    private long idleMs() { return keeps() ? Dictation.IDLE_MS : TYPING_IDLE_MS; }
+
     private void startTyping() {
-        typing = true;
-        s.overlay.setTyping(true);
-        stay();
+        begin();
         SharedPreferences p = s.getSharedPreferences(TalkService.PREFS, Context.MODE_PRIVATE);
         boolean warn = !VoiceLock.isOn(s) && !p.getBoolean(PREF_WARNED, false);
         if (warn && !TestRun.active(s)) p.edit().putBoolean(PREF_WARNED, true).apply();
-        s.overlay.say(warn ? "Typing. Anyone nearby can type too, until you add your voice. Say “stop typing” to end" : "Typing what you say. Say “stop typing” to end");
+        String end = keeps() && s.hearsClicks() ? "Click your tongue once to end" : "Say “stop typing” to end";
+        s.overlay.say(warn ? "Typing. Anyone nearby can type too, until you add your voice. " + end : "Typing what you say. " + end);
+    }
+
+    private void begin() {
+        typing = true;
+        s.overlay.setTyping(true);
+        stay();
+        s.setClicks();
         Log.i(TalkService.TAG, "typing mode on");
     }
 
-    void stay() { if (typing) { s.main.removeCallbacks(idle); s.main.postDelayed(idle, TYPING_IDLE_MS); } }
+    /** "Type…" was the beginning: what's said next belongs to it. How to end it is said the first few times. [feature: keep typing] */
+    private void keep() {
+        begin();
+        SharedPreferences p = s.getSharedPreferences(TalkService.PREFS, Context.MODE_PRIVATE);
+        int told = p.getInt(PREF_HINTS, 0);
+        if (told >= 6) return;
+        if (!TestRun.active(s)) p.edit().putInt(PREF_HINTS, told + 1).apply();
+        s.overlay.say("Typed. Go on talking, or " + (s.hearsClicks() ? "click your tongue once" : "say “stop typing”") + " to end");
+    }
+
+    void stay() { if (typing) { s.main.removeCallbacks(idle); s.main.postDelayed(idle, idleMs()); } }
 
     void stopTyping(String why) {
         if (!typing) return;
         typing = false;
         s.main.removeCallbacks(idle);
         s.overlay.setTyping(false);
-        s.overlay.say(why);
+        if (!why.isEmpty()) s.overlay.say(why);
+        s.setClicks();
         Log.i(TalkService.TAG, "typing mode off: " + why);
     }
+
+    // [feature: keep typing] one tongue click
+
+    /** Whether one click means something now. */
+    boolean wantsClick() { return lessons != null || typing && keeps(); }
+
+    boolean learningClick() { return lessons != null; }
+
+    /** What this person's click sounds like, or "". */
+    String myClick() { return s.getSharedPreferences(TalkService.PREFS, Context.MODE_PRIVATE).getString(PREF_MY_CLICK, ""); }
+
+    /** Somebody clicked. rest: what was said before it and isn't typed yet. */
+    void click(ClickFinder.Click c, String rest) {
+        if (lessons != null) { lesson(c); return; }
+        if (!typing) return;
+        Log.i(TalkService.TAG, "tongue click: typing ends");
+        if (!rest.trim().isEmpty()) heard(rest);
+        stopTyping("Commands again");
+        s.keepWindow();
+        Buzz.waiting(s);
+    }
+
+    private List<ClickFinder.Click> lessons;
+    private final Runnable lessonOver = () -> lessonsEnd(lessons == null || lessons.size() < 3 ? "I didn't hear enough clicks, so nothing changed. Come closer and try again" : null);
+
+    private void teachClick() {
+        if (!s.hearsClicks()) { s.overlay.say("For that, turn on Talkpoint's own microphone first"); return; }
+        stopTyping("");
+        lessons = new ArrayList<>();
+        s.setClicks();
+        s.main.removeCallbacks(lessonOver);
+        s.main.postDelayed(lessonOver, 25_000);
+        s.overlay.say("Click your tongue " + Dictation.LESSONS + " times, one second apart");
+    }
+
+    private void lesson(ClickFinder.Click c) {
+        if (c == null) return;
+        lessons.add(c);
+        if (lessons.size() >= Dictation.LESSONS) { lessonsEnd(null); return; }
+        s.overlay.say(lessons.size() + " of " + Dictation.LESSONS);
+        Buzz.done(s);
+    }
+
+    /** What's said meanwhile isn't a command, except to stop. */
+    boolean lessonHeard(String said) {
+        if (lessons == null) return false;
+        if (Fuzzy.normalize(said).matches("(stop|cancel|never mind|leave it|bas)( it)?")) lessonsEnd("Stopped. Nothing changed");
+        return true;
+    }
+
+    /** why: it came to nothing. null: it's learned. */
+    private void lessonsEnd(String why) {
+        List<ClickFinder.Click> all = lessons;
+        lessons = null;
+        s.main.removeCallbacks(lessonOver);
+        if (all == null) return;
+        if (why == null) {
+            final SharedPreferences p = s.getSharedPreferences(TalkService.PREFS, Context.MODE_PRIVATE);
+            final String was = p.getString(PREF_MY_CLICK, "");
+            if (!TestRun.active(s)) p.edit().putString(PREF_MY_CLICK, ClickFinder.Click.of(all).toString()).apply();
+            s.undoWith("learning your click", () -> { p.edit().putString(PREF_MY_CLICK, was).apply(); s.setClicks(); });
+            why = "Learned your click. From now on only that one ends typing";
+            Buzz.waiting(s);
+        }
+        s.setClicks();
+        s.overlay.say(why);
+        Log.i(TalkService.TAG, "tongue click lessons: " + all.size() + ", " + why);
+    }
+
+    /** Whether exactly this app is on the phone, or exactly this can be tapped now. */
+    private Dictation.Does meant(String t) { return Dictation.what(t, s::hasApp, s::showsExactly); }
 
     /** In typing mode: types what was said, unless it is a writing command. False if it should be handled as usual. */
     boolean heard(String said) {
@@ -618,10 +724,21 @@ final class Writer implements Keys.Book {
         String t = Fuzzy.normalize(said);
         if (t.isEmpty()) return true;
         stay();
-        if (t.matches("stop|stop it|bas")) { stopTyping("Typing mode is off"); return true; }
-        if (t.matches("send it|send the message")) { stopTyping("Typing mode is off"); return false; }
-        if (!active()) { stopTyping("The text box is gone, so typing mode is off"); return true; }
-        if (words() && pick(said)) return true;
+        if (keeps()) {                                                          // [feature: keep typing]
+            if (!active()) { stopTyping(""); return false; }                    // the box is gone, so this isn't for it any more
+            if (words() && pick(said)) return true;
+            switch (meant(t)) {
+                case END: stopTyping("Commands again"); s.keepWindow(); return true;
+                case COMMAND: stopTyping(""); s.keepWindow(); return false;
+                case ENTER: stopTyping(""); s.keepWindow(); s.enter(); return true;
+                default: said = Dictation.plain(said);
+            }
+        } else {
+            if (t.matches("stop|stop it|bas")) { stopTyping("Typing mode is off"); return true; }
+            if (t.matches("send it|send the message")) { stopTyping("Typing mode is off"); return false; }
+            if (!active()) { stopTyping("The text box is gone, so typing mode is off"); return true; }
+            if (words() && pick(said)) return true;
+        }
         Keys k = Keys.parse(said, this);
         boolean command = k != null && (!k.soft || words() && k.op == Keys.Op.DELETE_PHRASE || k.op == Keys.Op.GO_AFTER || k.op == Keys.Op.GO_BEFORE)
                 && !k.bare && k.op != Keys.Op.SAVE_DETAIL && k.op != Keys.Op.START_TYPING;

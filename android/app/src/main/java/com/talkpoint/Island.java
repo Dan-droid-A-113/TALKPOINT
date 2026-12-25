@@ -18,7 +18,7 @@ import android.view.WindowInsets;
 import android.view.WindowManager;
 
 /**
- * The island on the screen: a small circle of frosted glass under the status bar that opens into a big panel when something
+ * The island on the screen: a small circle of glass under the status bar that opens into a big panel when something
  * is recognised, and shrinks back afterwards.
  *
  * What it shows is decided in IslandPlan, how that looks in IslandFace, and what's behind the glass is Frost's. This is its
@@ -71,18 +71,24 @@ final class Island extends View {
     private long lastTick;
     private int width, height, bar;
     private float density, scale;
-    private boolean night;
+    private boolean night, edged;          // the phone's theme is dark; the glass is clear at its edge
+    private boolean moves;                          // also when the phone's own animations are off, which battery saver does too
+    private boolean tone;                  // dark glass with white words, or light glass with dark ones
+    private final java.util.Map<String, Integer> pages = new java.util.HashMap<>();             // how bright each app is behind the panel, from the pictures of it so far
+    private final Runnable suits = this::suits;
 
-    /** Added after Overlay, so that it lies on top of the numbers. */
-    Island(TalkService s, WindowManager wm, Overlay under, boolean frosted, Host host) {
+    /** Added after Overlay, so that it lies on top of the numbers. soft: what's behind the words is softened. edged: the glass is clear at its edge. moves: also when the phone's animations are off. */
+    Island(TalkService s, WindowManager wm, Overlay under, boolean soft, boolean edged, boolean moves, Host host) {
         super(s);
         this.s = s;
         this.wm = wm;
         this.under = under;
         this.host = host;
+        this.edged = edged;
+        this.moves = moves;
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         setVisibility(GONE);
-        frost = new Frost(s, wm, frosted, this::frame);            // its window first, so that it's below this one
+        frost = new Frost(s, wm, soft, this::frame);               // its window first, so that it's below this one
         lp = window("Talkpoint island");
         try { measure(); wm.addView(this, lp); } catch (RuntimeException e) { gone = true; main.removeCallbacksAndMessages(null); frost.remove(); throw e; }
     }
@@ -104,6 +110,14 @@ final class Island extends View {
         if (Build.VERSION.SDK_INT >= 34) p.setCanPlayMoveAnimation(false);
     }
 
+    static final String PREF_CLEAR = "glass_see_through";
+    static int clearness(Context c) { return c.getSharedPreferences(TalkService.PREFS, Context.MODE_PRIVATE).getInt(PREF_CLEAR, IslandPlan.CLEAR); }
+
+    int clearness() { return face != null ? face.clearness() : clearness(s); }
+
+    /** How see-through the glass is, in percent. */
+    void clearness(int c) { if (face != null) face.clearness(c); frost.pale = 1 - c / 100f; shown = ""; refresh(); frame(); }
+
     /** The screen was turned, or the theme or the text size changed. */
     void configure() { if (!gone) try { measure(); } catch (RuntimeException e) { failed(e); } }
 
@@ -114,14 +128,18 @@ final class Island extends View {
         float d = getResources().getDisplayMetrics().density;
         boolean dark = (c.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         if (face != null && scr.width() == width && scr.height() == height && top == bar && d == density && c.fontScale == scale && dark == night) return;
-        if (face == null || d != density || c.fontScale != scale) face = new IslandFace(d, c.fontScale);
+        if (face == null || d != density || c.fontScale != scale) { face = new IslandFace(d, c.fontScale, Letters.of(s, 520), Letters.of(s, 520)); face.clearness(clearness(s)); frost.pale = 1 - clearness(s) / 100f; }
         width = scr.width();
         height = scr.height();
         bar = top;
         density = d;
         scale = c.fontScale;
         night = dark;
+        tone = dark;
         face.theme(dark);
+        face.edged(edged);
+        frost.look(edged, dark);
+        tone();
         face.place(width, height, top);
         face.whole(whole);
         lp.width = width;
@@ -148,7 +166,23 @@ final class Island extends View {
         try { wm.removeViewImmediate(this); } catch (RuntimeException ignored) {}
     }
 
-    void frosted(boolean on) { frost.wanted(on); refresh(); frame(); }
+    /** Its switches: what's behind the words is softened, the glass is clear at its edge, and it moves even when nothing else on the phone does. */
+    void glass(boolean soft, boolean clearEdge, boolean moves) {
+        this.moves = moves;
+        frost.wanted(soft);
+        if (clearEdge != edged) {
+            edged = clearEdge;
+            face.edged(edged);
+            tone = !night;                            // so that both are told anew
+            tone();
+            frost.place(whole, density);
+            face.behind(null);
+            frost.done();                             // the next picture is made for the new look
+        }
+        refresh();
+        frame();
+        if (!open) under.invalidate();
+    }
 
     /** Talkpoint is somebody's hands, so a mistake in how something looks must never stop it. */
     private void failed(RuntimeException e) {
@@ -192,8 +226,51 @@ final class Island extends View {
     /** For tests: how big it is, its mood, where it is, and whether Android blurs what's behind it. */
     String state() { return plan.form + " " + mood() + " at=" + area.centerX() + "," + area.centerY() + " size=" + area.width() + "x" + area.height() + (open ? " window" : "") + (frost.live() ? " blur=" + Math.round(frost.much() * 100) + "%" : face.hasBehind() ? " picture" : " no blur"); }
 
-    /** Another app came to the front while the panel is open. */
-    void behindChanged() { if (open && plan.form == IslandPlan.Form.PANEL) main.postDelayed(this::picture, 260); }
+    /** Another app came to the front. */
+    void behindChanged() {
+        if (open && plan.form != IslandPlan.Form.CIRCLE) main.postDelayed(() -> picture(true), 260);
+        else if (!open) {
+            if (!pages.isEmpty()) { main.removeCallbacks(suits); main.postDelayed(suits, 160); }
+            // The same app can have white pages and dark ones, so once the new page stands still, it's looked at where the circle is.
+            if (edged) { main.removeCallbacks(peek); main.postDelayed(peek, Math.max(420, peekedAt + 1500 - now())); }
+        }
+    }
+
+    private long peekedAt = -10_000;
+    private final Runnable peek = this::peek;
+
+    private void peek() {
+        if (open || gone || dark || !edged) return;
+        peekedAt = now();
+        final String app = s.front();
+        frost.bright(at(), light -> {
+            if (open || gone || !app.equals(s.front())) return;
+            if (!app.isEmpty()) pages.put(app, light);
+            if (TestRun.on()) Log.i(TalkService.TAG, "GLASS behind the circle: brightness " + light);
+            suits();
+        });
+    }
+
+    /** The circle at rest, on another app's page. */
+    private void suits() {
+        if (open || gone) return;
+        boolean was = tone;
+        tone();
+        if (was != tone) under.invalidate();
+    }
+
+    /**
+     * Dark glass with white words or light glass with dark ones, whichever can be clearer on this page. It doesn't change while the same
+     * page is behind the words: an app that's seen for the first time gets the phone's own theme, and what suits it from the next time on.
+     */
+    private void tone() {
+        Integer light = edged && !pages.isEmpty() ? pages.get(s.front()) : null;
+        boolean dark = light == null ? night : FrostMath.night(light, night);
+        if (dark == tone) return;
+        tone = dark;
+        face.theme(dark);
+        frost.look(edged, dark);
+    }
 
     /** Where it is, or will be in a moment. */
     Rect at() { Rect r = new Rect(); face.area(r); return r; }
@@ -239,8 +316,10 @@ final class Island extends View {
         String is = plan.form + " " + mood + " " + plan.live + plan.warning + stuck + " " + plan.heard + "\n" + plan.text;
         boolean changed = !is.equals(shown);
         shown = is;
+        boolean opens = plan.form != IslandPlan.Form.CIRCLE && !open;
+        if (opens) tone();
         face.show(plan, mood);
-        if (plan.form != IslandPlan.Form.CIRCLE && !open) showWindow();
+        if (opens) showWindow();
         boolean on = plan.words();
         face.area(area);
         if (on != words || on && !area.equals(told)) {
@@ -248,7 +327,7 @@ final class Island extends View {
             told.set(area);
             host.words(on, area);
         }
-        if (changed) frame();
+        if (changed) { if (TestRun.on()) Log.i(TalkService.TAG, "ISLAND now " + plan.form + " " + mood); frame(); }
     }
 
     // ------------------------------------------------------------------ its window, only there while it's more than a circle
@@ -275,10 +354,29 @@ final class Island extends View {
 
     private void hideWindow() { if (!open) setVisibility(GONE); }
 
-    /** One softened picture of the app, for phones that can't blur what's behind a window. */
-    private void picture() {
-        if (gone || !open || plan.form != IslandPlan.Form.PANEL) return;
-        frost.picture(whole, (b, at) -> { if (open && b != null) { face.behind(b, at); frame(); } });
+    /** One softened picture of the app, for phones that can't blur what's behind a window. another: it's another page than when the panel opened. */
+    private void picture(boolean another) {
+        if (gone || !open || plan.form == IslandPlan.Form.CIRCLE) return;
+        frost.turns(another, night);
+        final String app = edged ? s.front() : "";
+        pictureAt = now();
+        frost.picture(whole, p -> {
+            if (!app.isEmpty() && frost.light() >= 0 && p != null) pages.put(app, frost.light());
+            if (!open) return;
+            if (p == null) { if (!face.hasBehind()) face.blind(edged); frame(); return; }
+            if (edged && p.night != tone) { tone = p.night; face.turn(tone); }
+            face.behind(p);
+            frame();
+        });
+    }
+
+    private long pictureAt;                        // when the last picture was asked for
+    private final Runnable moved = () -> picture(true);
+
+    /** Something on the page behind has changed or moved. Through clear glass that's seen, so there's a new picture, at most two or three a second and only while it's open. */
+    void behindMoved() {
+        if (!edged || !open || plan.form == IslandPlan.Form.CIRCLE || !face.hasBehind() || main.hasCallbacks(moved)) return;
+        main.postDelayed(moved, Math.max(90, pictureAt + 420 - now()));
     }
 
     // ------------------------------------------------------------------ its clock, which only runs while something moves
@@ -298,16 +396,19 @@ final class Island extends View {
         long at = nanos / 1_000_000;
         float dt = lastTick == 0 ? 0 : Math.min(0.05f, Math.max(0, at - lastTick) / 1000f);
         lastTick = at;
-        boolean animated = ValueAnimator.areAnimatorsEnabled(), panel = plan.form == IslandPlan.Form.PANEL;
+        boolean animated = moves || ValueAnimator.areAnimatorsEnabled(), panel = plan.form == IslandPlan.Form.PANEL;
         boolean moving = face.step(at, animated);
         // The blur has the shape of the open panel, so it only comes in once the glass has nearly got there.
-        if (panel && open && frost.ready() && !face.hasBehind()) picture();
+        if ((panel || edged && plan.form == IslandPlan.Form.STRIP) && open && !face.hasBehind()) { if (frost.ready()) picture(false); else if (edged && frost.blind()) face.blind(true); }
         moving |= frost.step(dt, open && panel, face.grown() > 0.93f, animated);
         face.clear(frost.live() ? Math.max(0.5f, frost.much()) : 0);
         if (open && face.circle() && !frost.showing()) {
             open = false;                              // back to the layer below, and this window goes a moment later
-            face.behind(null, null);
+            face.behind(null);
+            face.blind(false);
+            main.removeCallbacks(moved);
             frost.done();
+            tone();
             under.invalidate();
             invalidate();
             main.postDelayed(hide, 50);
@@ -342,8 +443,9 @@ final class Island extends View {
             super(c);
             float d = getResources().getDisplayMetrics().density;
             px = Math.round(SIZE * d);
-            face = new IslandFace(d, 1);
+            face = new IslandFace(d, 1, Letters.of(c, 520), Letters.of(c, 520));
             face.theme((getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES);
+            face.edged(Features.on(c, Features.CLEAR));
             face.place(px, px * 20, 0);
             face.voice(mood == IslandPlan.Mood.LISTENING ? 0.6f : 0);
             face.show(new IslandPlan(), mood);

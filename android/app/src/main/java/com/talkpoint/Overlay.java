@@ -355,7 +355,7 @@ final class Overlay extends View {
                 text.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
                 float nw = text.measureText(n);
                 text.setTextSize(17 * dp);
-                text.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+                text.setTypeface(Letters.of(getContext(), 500));
                 float ww = text.measureText(word);
                 if (x > left + pad && x + nw + ww > left + w - pad) { x = left + pad; y += lh; }
                 if (pass == 1 && y < getHeight() - lh) {
@@ -404,7 +404,7 @@ final class Overlay extends View {
         boolean fresh = !status.isEmpty() && age < statusFor, showText = fresh || typing || rec, warn = warning && fresh;
         float cy = 40 * dp + lift * 0.6f, d = 30 * dp;
         text.setTextSize(14 * dp);
-        text.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        text.setTypeface(Letters.of(getContext(), 500));
         String s = showText ? ellipsize(fresh ? status : rec ? recording : "Typing", getWidth() - 96 * dp) : "";
         float textW = showText ? text.measureText(s) + 18 * dp : 0;
         float w = d + textW;
@@ -466,7 +466,7 @@ final class Overlay extends View {
         for (int i = 0; i < HELP.length; i++) {
             boolean head = i == 0;
             text.setTextSize((head ? 17 : 15) * dp);
-            text.setTypeface(Typeface.create("sans-serif", head ? Typeface.BOLD : Typeface.NORMAL));
+            text.setTypeface(Letters.of(getContext(), head ? 650 : 450));
             text.setColor(head ? 0xFFFFFFFF : 0xD9FFFFFF);
             c.drawText(HELP[i], left + pad, top + pad + lh * i + lh * 0.7f, text);
         }

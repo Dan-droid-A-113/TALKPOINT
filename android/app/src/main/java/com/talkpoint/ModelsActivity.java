@@ -36,7 +36,14 @@ public class ModelsActivity extends Page {
     @Override protected void onPause() { tick.removeCallbacks(second); super.onPause(); }
 
     private void look() {
-        new Thread(() -> { List<Models.Found> f = Models.find(this); runOnUiThread(() -> { found = f; build(); }); }).start();
+        new Thread(() -> { List<Models.Found> f = Models.find(this); runOnUiThread(() -> { found = f; build(); goTo(); }); }).start();
+    }
+
+    /** Opened for one part of the page: goes there once. [feature: second listener] */
+    private void goTo() {
+        android.view.View v = places.get(String.valueOf(getIntent().getStringExtra("at")));
+        getIntent().removeExtra("at");
+        if (v != null) scroll.post(() -> scroll.smoothScrollTo(0, Math.max(0, v.getTop() - px(16))));
     }
 
     @Override void fill() {
@@ -76,6 +83,8 @@ public class ModelsActivity extends Page {
                 add(button("Delete " + Models.name(this, f.file) + ", frees " + Models.gb(f.file.length()), false, v -> delete(f.file)), 4);
         }
 
+        second();                                         // [feature: second listener]
+
         heading("Find more", "find");
         if (Models.mayLook()) add(text("Talkpoint looks through your shared folders, such as Downloads, for .litertlm files.", 15, GRAPHITE, false), 4);
         else if (Build.VERSION.SDK_INT >= 30) {
@@ -109,6 +118,20 @@ public class ModelsActivity extends Page {
         refresh();
     }
 
+    // [feature: second listener]
+    private void second() {
+        Models.Offer o = Whistle.offer(this);
+        if (o == null) return;
+        heading("Second listener", "ear");
+        add(text("When a number, a name or an app wasn't heard clearly, it listens to the same words again. What only it heard is asked about, never just done. "
+                + "It's Whistle by Cactus Compute (Apache License 2.0). It runs on this phone, gets only what Talkpoint has heard anyway, and sends nothing anywhere.", 15, GRAPHITE, false), 4);
+        if (!Whistle.there(this)) { offer(o, "Makes numbers, names and apps clearer", false, 12); return; }
+        boolean on = Features.on(this, Features.EAR);
+        add(row(o.name, Models.gb(o.size) + (on ? "" : ". Switched off"), on ? "In use" : "Turn on", v -> { if (!on) { Features.set(this, Features.EAR, true); build(); } }), 12);
+        add(button("Delete it, frees " + Models.gb(o.size), false, v -> new AlertDialog.Builder(this).setTitle("Delete the second listener?").setMessage("Everything works as before, only without it. You can get it again later.")
+                .setPositiveButton("Delete", (d, w) -> { Whistle.delete(this); build(); }).setNegativeButton("Cancel", null).show()), 6);
+    }
+
     /** One that can be downloaded, and how far it is. */
     private void offer(Models.Offer o, String about, boolean have, int gap) {
         String going = Models.progress(this, o), warn = Models.warning(this, o.size);
@@ -131,6 +154,7 @@ public class ModelsActivity extends Page {
         for (Map.Entry<Models.Offer, TextView> w : waiting.entrySet()) {
             String p = Models.progress(this, w.getKey());
             if (!p.startsWith("downloading") && !p.startsWith("waiting")) {                         // finished or stopped
+                if (w.getKey() == Whistle.offer(this)) { toast(w.getKey().name + (p.isEmpty() ? " is on your phone and in use" : " " + p)); waiting.clear(); look(); return; }       // [feature: second listener]
                 boolean own = w.getKey() == Models.small(this);
                 toast(w.getKey().name + (!p.isEmpty() ? " " + p : own && PhoneMind.needle(this) ? " is on your phone and in use" : " is on your phone. Tap “Use” to try it"));
                 if (own && p.isEmpty()) TalkService.modelChanged(this);
@@ -169,15 +193,16 @@ public class ModelsActivity extends Page {
     }
 
     private void get(Models.Offer o) {
-        long room = o == Models.small(this) ? 60_000_000L : 500_000_000L;
+        boolean ear = o == Whistle.offer(this);           // [feature: second listener]
+        long room = o == Models.small(this) || ear ? 60_000_000L : 500_000_000L;
         if (Models.free(this) < o.size + room) { toast("Not enough space. It needs " + Models.gb(o.size + room) + ", and you have " + Models.gb(Models.free(this)) + " free"); return; }
         ConnectivityManager cm = getSystemService(ConnectivityManager.class);
         boolean mobile = cm != null && cm.isActiveNetworkMetered();
         AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle("Download " + o.name + "?")
                 .setMessage(Models.gb(o.size) + (mobile ? ". You're on mobile data." : ".") + (Models.warning(this, o.size).isEmpty() ? "" : " " + Models.warning(this, o.size) + ", so it may be slow or not work.")
-                        + (o == Models.small(this) ? "" : " Talkpoint keeps using the current model until you choose this one."))
-                .setPositiveButton(mobile ? "Wait for Wi-Fi" : "Download", (d, w) -> { Models.download(this, o, false); build(); }).setNegativeButton("Cancel", null);
-        if (mobile) b.setNeutralButton("Use mobile data", (d, w) -> { Models.download(this, o, true); build(); });
+                        + (o == Models.small(this) || ear ? "" : " Talkpoint keeps using the current model until you choose this one."))
+                .setPositiveButton(mobile ? "Wait for Wi-Fi" : "Download", (d, w) -> { if (ear) Whistle.get(this, false); else Models.download(this, o, false); build(); }).setNegativeButton("Cancel", null);
+        if (mobile) b.setNeutralButton("Use mobile data", (d, w) -> { if (ear) Whistle.get(this, true); else Models.download(this, o, true); build(); });
         b.show();
     }
 

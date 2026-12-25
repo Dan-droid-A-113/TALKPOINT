@@ -22,6 +22,9 @@ final class Scene {
         String app = "", id = "", text = "", other = "", kind = "";       // other: its description, or the hint of a text box
         int left, top, right, bottom;
         boolean tap, hold, box, check, on, scroll, focus, secret, off;    // off: greyed out
+        boolean picked, less, more;                 // [feature: select several] selected, as the app says; whether a list goes on towards its beginning, and towards its end
+        int row = -1, col = -1;                     // [feature: select several] its place in the app's own list, when the app says it
+        String state = "";                          // [feature: select several] how it is right now, in the app's words: "Selected"
         Object node;                                // Android's own handle for it
         private String name, plain;                 // worked out once, because a page has a thousand things on it
         private Thing title;                        // the words in it that name it
@@ -192,14 +195,19 @@ final class Scene {
         return largest(t, l);
     }
 
+    /** How something is set, and not what it's called: a phone's settings write "Off" as large as the "Bluetooth" beside it, and next time it may say "On". */
+    private static final java.util.regex.Pattern STATE = java.util.regex.Pattern.compile("(?i)on|off|enabled|disabled|(?:not |dis)?connected|(?:not )?allowed|(?:not )?set|none|auto(?:matic)?|default|\\d+(?:[.,:]\\d+)*(?: ?(?:%|gb|mb|kb|am|pm|min|sec|minutes?|seconds?|hours?|days?|items?|apps?))?");
+
     private String largest(Thing t, List<Thing> l) {
-        Thing best = null;
+        Thing best = null, state = null;
         double large = 0;
         for (Thing c : l) {
             if (c.box || Spot.words(Spot.plain(c.text, false)).isEmpty()) continue;
+            if (STATE.matcher(c.text.trim()).matches()) { if (state == null) state = c; continue; }
             double size = letters(c) * (Spot.plain(c.text, false).indexOf('#') >= 0 ? 0.6 : 1);
             if (best == null || size > 1.25 * large) { best = c; large = size; }
         }
+        if (best == null) best = state;
         t.title = best;
         return best != null ? best.text.trim() : first(l);
     }
@@ -526,7 +534,7 @@ final class Scene {
         return (double) n / a.size();
     }
 
-    private Set<String> texts() {
+    Set<String> texts() {
         Set<String> s = new HashSet<>();
         for (Thing t : all) if (!t.box && !t.label().isEmpty()) s.add(t.label());
         return s;
