@@ -25,6 +25,7 @@ final class OneShot {
         SEEK, PANIC, IMPORTANT, FEATURE, WRONG, CONTROLS, NOTHING,
         LOOK,                                                                                 // [feature: look at the screen]
         ZOOM,                                                                                 // [feature: zoom]
+        BELOW,                                                                                // [feature: further down]
         REMOTE,                                                                               // [feature: tv and fan remote]
         RECORD, RECORD_STOP, REPLAY, RECORDINGS, RECORD_FORGET, RECORD_NAME, CLOSE_APP        // [feature: record action]
     }
@@ -214,6 +215,7 @@ final class OneShot {
         { OneShot look = LookSay.parse(s1, t, w); if (look != null) return look; }       // [feature: look at the screen]
         { OneShot zoom = ZoomSay.parse(t); if (zoom != null) return zoom; }                    // [feature: zoom]
         { OneShot far = RemoteSay.parse(t, w); if (far != null) return far; }                  // [feature: tv and fan remote]
+        { OneShot below = BelowSay.parse(t); if (below != null) return below; }                // [feature: further down]
         OneShot o = later(s1, w);
         if (o != null) return o;
         if ((o = message(s1, w)) != null) return o;
@@ -1061,6 +1063,7 @@ final class OneShot {
         if (LookSay.unfinished(t)) return true;                          // [feature: look at the screen]
         if (ZoomSay.unfinished(t)) return true;                          // [feature: zoom]
         if (RemoteSay.unfinished(t, w)) return true;                     // [feature: tv and fan remote]
+        if (BelowSay.unfinished(t)) return true;                         // [feature: further down]
         if (is(t, "(send|write) .*\\b(saying|that|to)|(search|find|play|look up|look for|navigate|directions|remind me|order|book|google|text|message|msg|sms|whatsapp|tell|call|reply|type)( .*)?\\b(for|on|in|to|at|saying|that|from|a|an|the|my|and|then)")) return true;
         if (is(t, "(increase|decrease|reduce|raise|lower|turn|volume|make|set|put|bring) .*\\b(by|to|the|my)")) return true;      // "increase volume by…"
         if (is(t, "search|find|look up|look for|find me|hunt for|play|navigate|remind me|text|message|msg|sms|whatsapp|tell|call|reply|video call|google|order|book")) return true;
@@ -1099,6 +1102,7 @@ final class OneShot {
             case REMIND: case STEPS: case CLASS: case LIST_ADD: return 1000;
             case BRIGHTNESS: return 600;
             case REMOTE: return RemoteSay.settle(o);                         // [feature: tv and fan remote]
+            case BELOW: return o.app.equals("tap") && o.end.isEmpty() ? 500 : 850;                         // [feature: further down] "scroll to submit… and tap it"
             case ZOOM: return o.text.isEmpty() && o.end.isEmpty() && o.n < 0 ? 650 : 450;                 // [feature: zoom] "zoom in… on the top left"
             case SEEK: return is(raw, ".*\\d.*|.*(second|minute|sec|min)s?$") ? 500 : 900;                 // "rewind…": 30 seconds?
             case IMPORTANT: return 900;

@@ -42,11 +42,11 @@ doesn't install it over one from the update page.
    - **Allow restricted settings** matters on Android 13 and later. Apps
      installed from a file can't be turned on in Accessibility until you go to
      *App info > ⋮ > Allow restricted settings*.
-3. A small black capsule at the top says what Talkpoint heard and did. For
-   the glass one say `turn on the dynamic island`: a small circle of clear
-   glass that opens into a panel when something is recognised, and shrinks
-   again afterwards. `set the glass to 70 percent` makes it more see-through.
-   `go back to the capsule` ends it.
+3. A small circle of clear glass at the top shows that Talkpoint is there.
+   What it heard and did is written on the same glass, in a small capsule.
+   With `turn on the dynamic island` it opens into a big panel instead, and
+   `go back to the capsule` keeps it small again. `set the glass to 70 percent`
+   makes it more see-through.
 
 The circle has an eye. It's open while Talkpoint is awake, opens wider with
 your voice, looks around while it's thinking, and is closed when it's asleep
@@ -91,8 +91,12 @@ silence everything.
 - `Overlay.java`: the see-through layer with numbers, grid and cursor. Black and
   white only, low opacity, with a thin dark halo on each white line so it reads
   on light and dark apps.
-- `Island.java`: the glass circle at the top and the panel it opens into.
-  `Lens.java` bends the page at its edge.
+- `Island.java`: the glass circle at the top, and the small capsule or the
+  panel it opens into. `Lens.java` bends the page at its edge.
+- `BelowPage.java`: buttons further down the page. Android lists them before
+  they can be seen, so `tap submit` works without scrolling there first.
+- `WebTap.java`: what's in a web page is touched like with a finger. Android's
+  own click isn't always noticed there.
 - `Locked.java`: while the phone is locked, only harmless commands work.
 - `RecordMode.java`: records what you do and does it again. It remembers what a
   button is called and what's around it, not where it was, so it finds it again

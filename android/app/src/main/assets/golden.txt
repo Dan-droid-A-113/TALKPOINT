@@ -605,3 +605,9 @@ open zoom => null
 join the zoom meeting => null
 start a zoom call with dad => null
 make the text bigger => null
+submit => BELOW text=submit app=tap end=alone
+submit the form => BELOW text=submit app=tap
+scroll down to contact us => BELOW text=contact us app=show
+scroll down until you see submit and tap it => BELOW text=submit app=tap
+look further down => BELOW
+open whatsapp and scroll down => STEPS steps=[open whatsapp, scroll down]

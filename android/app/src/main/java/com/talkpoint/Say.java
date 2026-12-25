@@ -67,6 +67,7 @@ final class Say {
             case LOOK: return "Look at the screen" + (o.app.equals("find") ? " for “" + o.text + "”" : o.app.equals("ask") ? " and answer: " + o.text : o.text.isEmpty() ? ", say what's there and put numbers on it" : ", then: " + o.text);
             case REMOTE: return RemoteSay.plain(o);                                                     // [feature: tv and fan remote]
             case ZOOM: return ZoomSay.plain(o);                                                         // [feature: zoom]
+            case BELOW: return BelowSay.plain(o);                                                       // [feature: further down]
             case PICK: return PickSay.plain(o);                                                         // [feature: select several]
             case NOTHING: return "Nothing. It understood that you don't want something done";
             default: return o.toString();

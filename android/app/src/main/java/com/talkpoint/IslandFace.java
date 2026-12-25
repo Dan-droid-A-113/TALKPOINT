@@ -32,6 +32,8 @@ final class IslandFace {
 
     /** In dp. The circle sits just under the status bar, so it covers neither the camera, the clock nor the kill button. */
     static final float CIRCLE = 32, STRIP = 34, PANEL = 212, EDGE = 12, GAP = 4, RIM = 5;
+    /** With the dynamic island off it stays as small as the plain capsule was, and as high up as the camera lets it. */
+    static final float SMALL = 30, SMALL_AT = 25, AROUND = 14, BESIDE = 14;            // BESIDE: from the middle of the eye to the words
     private static final float ROUND = 34, WIDEST = 560, PAD = 22, HEAD = 27, WORDS_AT = 51;
 
     private static final class Look {
@@ -81,6 +83,9 @@ final class IslandFace {
     private final Spring w = new Spring(), h = new Spring(), up = new Spring();
     private final Fade panel = new Fade(), strip = new Fade(), swap = new Fade(), open = new Fade(), busy = new Fade(), off = new Fade(), turned = new Fade(), backdrop = new Fade(), here = new Fade(), red = new Fade(), blind = new Fade();
     private float cx, top, stripWide, voice, voiceTo, clear;
+    private float circle = CIRCLE, stripHigh = STRIP;     // in dp
+    private boolean little;                               // the dynamic island is off: it never gets bigger than the capsule
+    private StaticLayout two;                             // words that need two lines in it, or null
     private float glowR, glowG, glowB, inkR, inkG, inkB, tint, light, glass;       // on their way from one mood to the next
     private boolean dark = true, placed, held, stripEnd;      // stripEnd: of live words, the newest ones count
     private long last, clock;
@@ -147,10 +152,14 @@ final class IslandFace {
 
     // ------------------------------------------------------------------ where it is
 
-    void place(int width, int height, int statusBar) {
+    void place(int width, int height, int statusBar) { place(width, height, statusBar, 0); }
+
+    /** camera: how far down a camera in the middle of the upper edge reaches, or 0. Only the small capsule is near enough to it for that to matter. */
+    void place(int width, int height, int statusBar, int camera) {
         cx = width / 2f;
         top = statusBar + GAP * dp;
-        float wide = Math.min(width - 2 * EDGE * dp, WIDEST * dp), high = Math.min(PANEL * dp, Math.max(120 * dp, height * 0.62f - top));
+        if (little) top = Math.max(SMALL_AT * dp, Math.min(top, camera > 0 ? camera + 1.5f * dp : 0));
+        float wide = Math.min(width - 2 * EDGE * dp, WIDEST * dp), high = little ? highest() : Math.min(PANEL * dp, Math.max(120 * dp, height * 0.62f - top));
         full.set(cx - wide / 2, top, cx + wide / 2, top + high);
         saidBig = answerBig = null;
         placed = true;
@@ -158,8 +167,22 @@ final class IslandFace {
         if (form == IslandPlan.Form.CIRCLE) { w.jump(); h.jump(); }
     }
 
+    /** The dynamic island is off, so it never opens: a small circle and a small capsule. */
+    void little(boolean on) { little = on; circle = on ? SMALL : CIRCLE; stripHigh = on ? SMALL : STRIP; two = null; if (form == IslandPlan.Form.CIRCLE) { w.at = w.to = h.at = h.to = circle * dp; } }
+
+    /** The small capsule with two lines in it. */
+    private float highest() { small.setTextSize(letters()); return SMALL * dp + (small.descent() - small.ascent()) * 1.04f; }
+
+    private float letters() { return (little ? 14 : 14.5f) * sp; }
+
     /** The panel when it's all the way open. */
     void whole(Rect r) { full.round(r); }
+
+    /** The part of the page that's needed for the glass. Around the small capsule it's a little more, so that the haze in it knows what's beside it. */
+    void needs(Rect r) { full.round(r); if (little) r.inset(0, -Math.round(AROUND * dp)); }
+
+    /** So much of that, above and below, is only beside the glass. */
+    int beside() { return little ? Math.round(AROUND * dp) : 0; }
 
     /** What can be touched, or has words on it: the shape it's going to have, not the one on the way. */
     void area(Rect r) {
@@ -168,7 +191,7 @@ final class IslandFace {
     }
 
     /** Where something else can begin without lying on the island while that's small. */
-    static int below(float density, int statusBar) { return Math.round(statusBar + (GAP + STRIP + 8) * density); }
+    int below() { return Math.round(top + (stripHigh + 8) * dp); }
 
     /** How far down it can reach. */
     float bottom() { return full.bottom; }
@@ -221,16 +244,36 @@ final class IslandFace {
 
     private void aim() {
         if (!placed) return;
-        small.setTextSize(14.5f * sp);
+        small.setTextSize(letters());
         float was = w.to;
         switch (form) {
-            case CIRCLE: w.to = h.to = CIRCLE * dp; break;
-            case STRIP: w.to = stripWide = Math.min(full.width(), small.measureText(stripWords) + (STRIP + 16) * dp); h.to = STRIP * dp; break;
+            case CIRCLE: w.to = h.to = circle * dp; break;
+            case STRIP: {
+                float need = small.measureText(stripWords) + (stripHigh + (little ? 14 : 16)) * dp;
+                two = null;
+                h.to = stripHigh * dp;
+                if (little && need > full.width() && !stripEnd) need = twoLines(full.width());
+                w.to = stripWide = Math.min(full.width(), need);
+                break;
+            }
             default: w.to = full.width(); h.to = full.height();
         }
         boolean grows = w.to > w.at + 1 || h.to > h.at + 1;
         if (grows) { w.feel(form == IslandPlan.Form.PANEL ? 250 : 340, 0.80f); h.feel(form == IslandPlan.Form.PANEL ? 200 : 340, 0.84f); }
         else if (was != w.to || form == IslandPlan.Form.CIRCLE) { w.feel(330, 0.96f); h.feel(400, 1f); }
+    }
+
+    /** Too long for one line: the small capsule gets a second one, and what's still too long ends with "…". Returns how wide it has to be then. */
+    private float twoLines(float most) {
+        TextPaint p = new TextPaint(small);
+        p.setTextSize(letters());
+        float beside = full.height() / 2 + (BESIDE + 18) * dp;                          // the round end with the eye in it, and the other one
+        int room = Math.max(1, Math.round(most - beside));
+        two = StaticLayout.Builder.obtain(stripWords, 0, stripWords.length(), p, room).setIncludePad(false).setLineSpacing(0, 1.04f).setMaxLines(2).setEllipsize(TextUtils.TruncateAt.END).setBreakStrategy(Layout.BREAK_STRATEGY_BALANCED).build();
+        float wide = 0;
+        for (int i = 0; i < two.getLineCount(); i++) wide = Math.max(wide, two.getLineRight(i));
+        h.to = full.height();
+        return wide + beside;
     }
 
     /** The voice right now, 0 to 1. Returns whether that's worth drawing again. */
@@ -315,7 +358,7 @@ final class IslandFace {
     /** 0 while it's a circle, 1 when the panel is all the way open. */
     float grown() { return form == IslandPlan.Form.PANEL ? Math.max(0, Math.min(1, Math.min(w.at / full.width(), h.at / full.height()))) : 0; }
 
-    boolean circle() { return form == IslandPlan.Form.CIRCLE && w.at < (CIRCLE + 0.7f) * dp && h.at < (CIRCLE + 0.7f) * dp && panel.at == 0 && strip.at == 0; }
+    boolean circle() { return form == IslandPlan.Form.CIRCLE && w.at < (circle + 0.7f) * dp && h.at < (circle + 0.7f) * dp && panel.at == 0 && strip.at == 0; }
 
     private boolean colour(float k) {
         Look l = (edged ? dark ? CLEAR_DARK : CLEAR_LIGHT : dark ? DARK : LIGHT)[mood.ordinal()];
@@ -347,11 +390,20 @@ final class IslandFace {
         box.set(cx - wide / 2, y, cx + wide / 2, y + high);
         float r = Math.min(Math.min(wide, high) / 2, ROUND * dp);
         glass(c, box, r, seen, y);
-        float grown = smooth((high - STRIP * dp) / (70 * dp));                      // the eye moves from the middle to the corner
-        float ex = box.left + mix(Math.min(high, STRIP * dp) / 2, (PAD + 7) * dp, grown), ey = y + mix(Math.min(high, STRIP * dp) / 2, HEAD * dp, grown);
+        float grown = little ? 0 : smooth((high - STRIP * dp) / (70 * dp));         // the eye moves from the middle to the corner
+        // As a circle, whatever its size, the eye is in its very middle, and otherwise in the middle of the round end.
+        float end = Math.min(wide, little ? high : Math.min(high, STRIP * dp + swell)) / 2;
+        float ex = box.left + mix(end, (PAD + 7) * dp, grown), ey = y + (little ? high / 2 : mix(Math.min(high, STRIP * dp + swell) / 2, HEAD * dp, grown));
         if (red.at < 1) eye(c, ex, ey, mix(1, 1.18f, grown), seen * (1 - red.soft()), 1 - grown);
         if (red.at > 0) Overlay.mark(c, ex, ey, 8.6f * dp * mix(1, 1.1f, grown) * mix(0.6f, 1, red.soft()), seen * red.soft(), fill);
         if (strip.at > 0) stripWords(c, seen);
+        if (little && strip.at > 0 && !note.isEmpty()) {                            // how long it took, when that's to be shown: under the capsule, there's no room in it
+            small.setTextSize(11 * sp);
+            small.setColor(colour(255, 255, 255, 0.95f * strip.soft() * seen));
+            small.setShadowLayer(3 * dp, 0, 0, colour(0, 0, 0, 0.7f * strip.soft() * seen));
+            c.drawText(note, cx - small.measureText(note) / 2, box.bottom + 11 * dp - (small.descent() + small.ascent()) / 2, small);
+            small.clearShadowLayer();
+        }
         if (panel.at > 0) panelWords(c, y, seen);
     }
 
@@ -500,13 +552,19 @@ final class IslandFace {
     }
 
     private void stripWords(Canvas c, float seen) {
-        small.setTextSize(14.5f * sp);
-        words(small, 0.96f * strip.soft() * seen);
-        float x = box.left + (STRIP - 1) * dp;
-        CharSequence s = TextUtils.ellipsize(stripWords, small, Math.max(0, stripWide - (STRIP + 13) * dp), stripEnd ? TextUtils.TruncateAt.START : TextUtils.TruncateAt.END);
+        float a = 0.96f * strip.soft() * seen, x = box.left + (little ? box.height() / 2 + BESIDE * dp : (stripHigh - 1) * dp);
         c.save();
         c.clipRect(box);
-        c.drawText(s, 0, s.length(), x, box.top + Math.min(box.height(), STRIP * dp) / 2 - (small.descent() + small.ascent()) / 2, small);
+        if (two != null) {
+            words(two.getPaint(), a);
+            c.translate(x, box.centerY() - two.getHeight() / 2f);
+            two.draw(c);
+        } else {
+            small.setTextSize(letters());
+            words(small, a);
+            CharSequence s = TextUtils.ellipsize(stripWords, small, Math.max(0, stripWide - (stripHigh + (little ? 12 : 13)) * dp), stripEnd ? TextUtils.TruncateAt.START : TextUtils.TruncateAt.END);
+            c.drawText(s, 0, s.length(), x, box.top + (little ? box.height() : Math.min(box.height(), STRIP * dp)) / 2 - (small.descent() + small.ascent()) / 2, small);
+        }
         c.restore();
     }
 

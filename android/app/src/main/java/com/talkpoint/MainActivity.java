@@ -232,7 +232,7 @@ public class MainActivity extends Activity {
         dynamic.setChecked(Features.on(this, Features.ISLAND));
         dynamic.setOnCheckedChangeListener((CompoundButton bt, boolean c) -> Features.set(this, Features.ISLAND, c));
         add(dynamic, 16);
-        add(text("On: a small circle of clear glass at the top that opens into a panel. Off: the small black capsule.", 15, GRAPHITE, false), 4);
+        add(text("On: the small glass circle at the top opens into a big panel. Off: it stays small, with the words in a small glass capsule.", 15, GRAPHITE, false), 4);
 
         updateBox = new LinearLayout(this);
         updateBox.setOrientation(LinearLayout.VERTICAL);

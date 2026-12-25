@@ -177,12 +177,11 @@ public class ControlsActivity extends Page {
     }
 
     private void island() {
-        heading("Dynamic island", "island");
+        heading("The glass at the top", "island");
         boolean on = Features.on(this, Features.ISLAND);
         add(toggle("Dynamic island", on, yes -> { Features.set(this, Features.ISLAND, yes); scroll.post(this::build); }), 6);
-        add(text(on ? "A small circle of clear glass at the top. It opens when something is recognised and shrinks again afterwards. Off: the small black capsule."
-                : "Off, so there's the small black capsule. On: a small circle of clear glass that opens into a panel when something is recognised. Also by saying “turn on the dynamic island”.", 14, GRAPHITE, false), 0);
-        if (!on) return;
+        add(text(on ? "The small circle opens into a big panel when something is recognised, and shrinks again afterwards. Off: it stays small, and the words are in a small capsule of the same glass."
+                : "Off, so it stays small: a circle, and the words in a small capsule of the same glass. On: it opens into a big panel when something is recognised. Also by saying “turn on the dynamic island”.", 14, GRAPHITE, false), 0);
         for (String[] f : Features.ALL) if (ofIsland(f[0])) {
             add(toggle(f[1], Features.on(this, f[0]), yes -> { Features.set(this, f[0], yes); scroll.post(this::build); }), 10);
             add(text(f[2], 14, GRAPHITE, false), 0);
@@ -212,7 +211,7 @@ public class ControlsActivity extends Page {
         add(text("With the microphone off there's no circle.", 14, GRAPHITE, false), 10);
     }
 
-    /** Switches that only mean something while the island is on, so they're next to it. */
+    /** Switches that are about the glass at the top, so they're next to that of the island. */
     private static boolean ofIsland(String id) { return id.equals(Features.CLEAR) || id.equals(Features.GLASS) || id.equals(Features.MOVES); }
 
     private void state(IslandPlan.Mood m, String name, String what) {

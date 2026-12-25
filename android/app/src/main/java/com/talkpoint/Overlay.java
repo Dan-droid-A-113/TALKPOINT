@@ -19,7 +19,7 @@ import java.util.List;
  * Everything is black and white at low opacity. Each line and label is white with a thin dark
  * halo, so it shows up on light and dark apps alike without shouting over them.
  *
- * What Talkpoint says and does right now is on the Island. While that's switched off, a plain pill with a ring in it
+ * What Talkpoint says and does right now is on the Island. If that can't be there, a plain pill with a ring in it
  * is drawn here instead.
  */
 final class Overlay extends View {
@@ -208,6 +208,10 @@ final class Overlay extends View {
         if (n > 0) postDelayed(() -> invalidate(), ms + 50);
     }
 
+    private final Rect outlined = new Rect();       // [feature: further down] this is the button that's meant
+
+    void outline(Rect r) { if (r == null ? outlined.isEmpty() : outlined.equals(r)) return; if (r == null) outlined.setEmpty(); else outlined.set(r); invalidate(); }
+
     void clearMarks() {
         pointed = 0;
         mode = Mode.NONE;
@@ -225,6 +229,18 @@ final class Overlay extends View {
         if (mode == Mode.NUMBERS || mode == Mode.CHOICES) drawItems(c);
         if (mode == Mode.WORDS && inPlace) drawWords(c);
         if (cursorShown && mode != Mode.GRID) drawCursor(c);   // the zoomed cell already marks the spot
+        if (!outlined.isEmpty()) {                              // [feature: further down]
+            rf.set(outlined);
+            rf.inset(-4 * dp, -4 * dp);
+            float r = Math.min(12 * dp, rf.height() / 2);
+            halo.setStrokeWidth(5.5f * dp);
+            line.setStrokeWidth(2.5f * dp);
+            int was = line.getColor();
+            line.setColor(0xF2FFFFFF);
+            c.drawRoundRect(rf, r, r, halo);
+            c.drawRoundRect(rf, r, r, line);
+            line.setColor(was);
+        }
         c.restore();
         if (mode == Mode.WORDS && !inPlace) drawWordList(c);
         if (helpShown) drawHelp(c);

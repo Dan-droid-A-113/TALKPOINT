@@ -19,7 +19,8 @@ import android.view.WindowManager;
 
 /**
  * The island on the screen: a small circle of glass under the status bar that opens into a big panel when something
- * is recognised, and shrinks back afterwards.
+ * is recognised, and shrinks back afterwards. With the dynamic island switched off it's the same glass, but it stays small:
+ * the words are in a capsule that's no bigger than they are.
  *
  * What it shows is decided in IslandPlan, how that looks in IslandFace, and what's behind the glass is Frost's. This is its
  * window and its clock. At rest there is no window: Overlay, which is there anyway, draws the circle, and nothing runs.
@@ -58,7 +59,7 @@ final class Island extends View {
     private IslandFace face;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable again = this::refresh, hide = this::hideWindow, seen = this::firstFrameSeen;
-    private final Rect area = new Rect(), told = new Rect(), whole = new Rect();
+    private final Rect area = new Rect(), told = new Rect(), whole = new Rect(), page = new Rect();
     private final int[] loc = new int[2];
 
     private Overlay.Ear ear = Overlay.Ear.OFF;
@@ -69,7 +70,8 @@ final class Island extends View {
     private boolean covers;                // it has reached the screen, so it's this window that draws and not the layer below
     private boolean ticking;
     private long lastTick;
-    private int width, height, bar;
+    private int width, height, bar, camera;
+    private boolean little;                // the dynamic island is off, so it never opens
     private float density, scale;
     private boolean night, edged;          // the phone's theme is dark; the glass is clear at its edge
     private boolean moves;                          // also when the phone's own animations are off, which battery saver does too
@@ -77,13 +79,14 @@ final class Island extends View {
     private final java.util.Map<String, Integer> pages = new java.util.HashMap<>();             // how bright each app is behind the panel, from the pictures of it so far
     private final Runnable suits = this::suits;
 
-    /** Added after Overlay, so that it lies on top of the numbers. soft: what's behind the words is softened. edged: the glass is clear at its edge. moves: also when the phone's animations are off. */
-    Island(TalkService s, WindowManager wm, Overlay under, boolean soft, boolean edged, boolean moves, Host host) {
+    /** Added after Overlay, so that it lies on top of the numbers. little: it never opens. soft: what's behind the words is softened. edged: the glass is clear at its edge. moves: also when the phone's animations are off. */
+    Island(TalkService s, WindowManager wm, Overlay under, boolean little, boolean soft, boolean edged, boolean moves, Host host) {
         super(s);
         this.s = s;
         this.wm = wm;
         this.under = under;
         this.host = host;
+        this.little = plan.small = little;
         this.edged = edged;
         this.moves = moves;
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -124,14 +127,15 @@ final class Island extends View {
     private void measure() {
         Configuration c = getResources().getConfiguration();
         Rect scr = s.screen();
-        int top = statusBar(s, wm);
+        int top = statusBar(s, wm), hole = camera(scr.width());
         float d = getResources().getDisplayMetrics().density;
         boolean dark = (c.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-        if (face != null && scr.width() == width && scr.height() == height && top == bar && d == density && c.fontScale == scale && dark == night) return;
+        if (face != null && scr.width() == width && scr.height() == height && top == bar && hole == camera && d == density && c.fontScale == scale && dark == night) return;
         if (face == null || d != density || c.fontScale != scale) { face = new IslandFace(d, c.fontScale, Letters.of(s, 520), Letters.of(s, 520)); face.clearness(clearness(s)); frost.pale = 1 - clearness(s) / 100f; }
         width = scr.width();
         height = scr.height();
         bar = top;
+        camera = hole;
         density = d;
         scale = c.fontScale;
         night = dark;
@@ -140,8 +144,11 @@ final class Island extends View {
         face.edged(edged);
         frost.look(edged, dark);
         tone();
-        face.place(width, height, top);
+        face.little(little);
+        face.place(width, height, top, camera);
         face.whole(whole);
+        face.needs(page);
+        frost.beside = face.beside();
         lp.width = width;
         lp.height = Math.round(face.bottom() + 24 * d);
         if (isAttachedToWindow()) try { wm.updateViewLayout(this, lp); } catch (RuntimeException e) { Log.i(TalkService.TAG, "island: " + e); }
@@ -149,6 +156,41 @@ final class Island extends View {
         shown = "";
         refresh();
     }
+
+    /** How far down a camera in the middle of the upper edge reaches, or 0 when there's none there. */
+    private int camera(int wide) {
+        if (Build.VERSION.SDK_INT < 30) return 0;
+        try {
+            android.view.DisplayCutout cut = wm.getCurrentWindowMetrics().getWindowInsets().getDisplayCutout();
+            if (cut == null) return 0;
+            Rect r = cut.getBoundingRectTop();
+            if (r.isEmpty() || r.right < wide * 0.4f || r.left > wide * 0.6f) return 0;
+            int low = r.bottom;
+            if (r.width() < r.height()) low = Math.min(low, (r.top + r.bottom + r.width()) / 2);          // most phones only tell the whole strip it's in, and a round one is in the middle of that
+            android.graphics.Path exact = Build.VERSION.SDK_INT >= 31 ? cut.getCutoutPath() : null;
+            if (exact != null) {
+                android.graphics.RectF b = new android.graphics.RectF();
+                exact.computeBounds(b, true);
+                if (!b.isEmpty() && b.bottom > 0 && b.right > wide * 0.4f && b.left < wide * 0.6f && b.width() < wide * 0.5f) low = Math.min(low, Math.round(b.bottom));
+            }
+            return low;
+        } catch (RuntimeException e) { Log.i(TalkService.TAG, "island: " + e); return 0; }
+    }
+
+    /** The dynamic island was switched on or off: it opens from now on, or it stays small. */
+    void little(boolean on) {
+        if (on == little) return;
+        little = plan.small = on;
+        plan.away();
+        width = 0;                                    // so that all of it is placed anew
+        face.behind(null);
+        frost.done();
+        configure();
+        frame();
+        under.invalidate();
+    }
+
+    boolean little() { return little; }
 
     static int statusBar(TalkService s, WindowManager wm) {
         if (Build.VERSION.SDK_INT >= 30) try {
@@ -224,7 +266,7 @@ final class Island extends View {
     void dark(boolean off) { dark = off; if (off) { main.removeCallbacks(again); return; } shown = ""; configure(); refresh(); }
 
     /** For tests: how big it is, its mood, where it is, and whether Android blurs what's behind it. */
-    String state() { return plan.form + " " + mood() + " at=" + area.centerX() + "," + area.centerY() + " size=" + area.width() + "x" + area.height() + (open ? " window" : "") + (frost.live() ? " blur=" + Math.round(frost.much() * 100) + "%" : face.hasBehind() ? " picture" : " no blur"); }
+    String state() { return (little ? "small " : "") + plan.form + " " + mood() + " at=" + area.centerX() + "," + area.centerY() + " size=" + area.width() + "x" + area.height() + (open ? " window" : "") + (frost.live() ? " blur=" + Math.round(frost.much() * 100) + "%" : face.hasBehind() ? " picture" : " no blur"); }
 
     /** Another app came to the front. */
     void behindChanged() {
@@ -281,7 +323,7 @@ final class Island extends View {
     boolean words() { return words; }
 
     /** The first line below the island that something else can begin on. */
-    int below() { return IslandFace.below(density, bar); }
+    int below() { return face.below(); }
 
     private IslandPlan.Mood mood() { return pretended != null ? pretended : plan.mood(ear == Overlay.Ear.OFF, ear == Overlay.Ear.SLEEPING, attentive, now()); }
 
@@ -360,7 +402,7 @@ final class Island extends View {
         frost.turns(another, night);
         final String app = edged ? s.front() : "";
         pictureAt = now();
-        frost.picture(whole, p -> {
+        frost.picture(page, p -> {
             if (!app.isEmpty() && frost.light() >= 0 && p != null) pages.put(app, frost.light());
             if (!open) return;
             if (p == null) { if (!face.hasBehind()) face.blind(edged); frame(); return; }
@@ -373,10 +415,10 @@ final class Island extends View {
     private long pictureAt;                        // when the last picture was asked for
     private final Runnable moved = () -> picture(true);
 
-    /** Something on the page behind has changed or moved. Through clear glass that's seen, so there's a new picture, at most two or three a second and only while it's open. */
+    /** Something on the page behind has changed or moved. Through clear glass that's seen, so there's a new picture, at most two or three a second and only while it's open. "Typing" and "Recording" may be there for minutes, so for them it's one every few seconds. */
     void behindMoved() {
         if (!edged || !open || plan.form == IslandPlan.Form.CIRCLE || !face.hasBehind() || main.hasCallbacks(moved)) return;
-        main.postDelayed(moved, Math.max(90, pictureAt + 420 - now()));
+        main.postDelayed(moved, Math.max(90, pictureAt + (plan.words() ? 420 : 2500) - now()));
     }
 
     // ------------------------------------------------------------------ its clock, which only runs while something moves
@@ -399,7 +441,7 @@ final class Island extends View {
         boolean animated = moves || ValueAnimator.areAnimatorsEnabled(), panel = plan.form == IslandPlan.Form.PANEL;
         boolean moving = face.step(at, animated);
         // The blur has the shape of the open panel, so it only comes in once the glass has nearly got there.
-        if ((panel || edged && plan.form == IslandPlan.Form.STRIP) && open && !face.hasBehind()) { if (frost.ready()) picture(false); else if (edged && frost.blind()) face.blind(true); }
+        if ((panel || (edged || little) && plan.form == IslandPlan.Form.STRIP) && open && !face.hasBehind()) { if (frost.ready()) picture(false); else if (edged && frost.blind()) face.blind(true); }
         moving |= frost.step(dt, open && panel, face.grown() > 0.93f, animated);
         face.clear(frost.live() ? Math.max(0.5f, frost.much()) : 0);
         if (open && face.circle() && !frost.showing()) {

@@ -43,6 +43,7 @@ final class Frost {
     private volatile boolean edged = true, night = true;     // the glass is clear at its edge; the words on it are white
     private volatile boolean turns, phone = true;            // the words may change with the page; the phone's theme is dark
     volatile float pale = 0.5f;                              // how much of the haze lies over the page, 0 to 1
+    volatile int beside;                                     // the small capsule: so many rows of the picture above and below it are only beside it
     private boolean can;                    // Android blurs what's behind a window, right now
     private Consumer<Boolean> told;
     private Dialog pane;
@@ -166,7 +167,7 @@ final class Frost {
 
     private void take(Rect want, int mine, int tries, Consumer<Page> then) {
         if (Build.VERSION.SDK_INT < 34 || mine != round) return;
-        AccessibilityWindowInfo w = s.frontWindow();
+        AccessibilityWindowInfo w = under(want);
         if (w == null) { tell(mine, null, then); return; }
         final long began = SystemClock.elapsedRealtimeNanos();
         final Rect app = new Rect();
@@ -196,7 +197,7 @@ final class Frost {
         final Rect want = new Rect(where);
         WORK.execute(() -> {
             try {
-                AccessibilityWindowInfo w = s.frontWindow();
+                AccessibilityWindowInfo w = under(want);
                 if (w == null) return;
                 final Rect app = new Rect();
                 w.getBoundsInScreen(app);
@@ -214,6 +215,7 @@ final class Frost {
                             int[] px = new int[w * h];
                             all.getPixels(px, 0, w, x, y, w, h);                 // only the small piece behind the circle
                             all.recycle();
+                            if (FrostMath.holes(px)) FrostMath.fill(px, wallpaper());
                             final int l = FrostMath.light(px);
                             main.post(() -> then.accept(l));
                         } catch (RuntimeException e) { Log.i(TalkService.TAG, "glass: " + e); }
@@ -236,6 +238,9 @@ final class Frost {
         all.getPixels(px, 0, w, x, y, w, h);
         all.recycle();
         boolean clear = edged;
+        int nw = (w + 1) / 2, nh = (h + 1) / 2;
+        int[] there = null;                                    // the home screen: the wallpaper isn't in the picture, and through the glass it's seen as it is
+        if (FrostMath.holes(px)) { there = FrostMath.there(px, w, h, nw, nh); FrostMath.fill(px, wallpaper()); }
         int cols = Math.max(2, Math.round(w / (CELL * dp))), rows = Math.max(2, Math.round(h / (CELL * dp)));
         if (!clear) { int[] soft = FrostMath.soften(px, w, h, cols, rows); light = FrostMath.light(soft); return new Page(null, Bitmap.createBitmap(soft, cols, rows, Bitmap.Config.ARGB_8888), part, night); }
         light = FrostMath.light(FrostMath.small(px, w, h, cols, rows));
@@ -243,14 +248,55 @@ final class Frost {
         int[] haze = null;
         if (turns) {
             int[] forDark = haze(px, w, h, cols, rows, false), forWhite = haze(px, w, h, cols, rows, true);
-            white = FrostMath.white(px, w, h, forDark, forWhite, cols, rows, pale, FrostMath.night(light, phone));
+            int in = beside, more = in / 3;
+            white = in == 0 || h < 3 * in ? FrostMath.white(px, w, h, forDark, forWhite, cols, rows, pale, FrostMath.night(light, phone))
+                    : FrostMath.white(px, w, h, w / 5, in + more, w * 4 / 5, h - in - more, forDark, forWhite, cols, rows, pale, 4.5f, FrostMath.night(light, phone));
             light = white ? Math.min(light, 90) : Math.max(light, 140);          // so that this app begins with the right colour next time
             haze = white ? forWhite : forDark;
             night = white;
         }
         if (haze == null) haze = haze(px, w, h, cols, rows, white);
-        int nw = (w + 1) / 2, nh = (h + 1) / 2;
-        return new Page(Bitmap.createBitmap(FrostMath.near(px, w, h, nw, nh), nw, nh, Bitmap.Config.ARGB_8888), Bitmap.createBitmap(haze, cols, rows, Bitmap.Config.ARGB_8888), part, white);
+        int[] near = FrostMath.near(px, w, h, nw, nh);
+        if (there != null) for (int i = 0; i < near.length; i++) near[i] = near[i] & 0xFFFFFF | there[i] << 24;
+        return new Page(Bitmap.createBitmap(near, nw, nh, Bitmap.Config.ARGB_8888), Bitmap.createBitmap(haze, cols, rows, Bitmap.Config.ARGB_8888), part, white);
+    }
+
+    /** The app that's behind the glass. Usually that's the one in front, but when only a small window is in front, such as a question, it's the one below that. */
+    private AccessibilityWindowInfo under(Rect glass) {
+        AccessibilityWindowInfo front = s.frontWindow();
+        Rect b = new Rect();
+        if (front != null) { front.getBoundsInScreen(b); if (b.contains(glass.centerX(), glass.centerY())) return front; }
+        for (AccessibilityWindowInfo w : s.getWindows()) {                             // from the top down
+            if (w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
+            w.getBoundsInScreen(b);
+            if (b.contains(glass.centerX(), glass.centerY())) return w;
+        }
+        return front;
+    }
+
+    private int wall;                                        // only used by WORK
+    private long wallAt;
+
+    /** The colour the wallpaper has most of. Android tells that to everybody, unlike the wallpaper itself. */
+    private int wallpaper() {
+        long now = SystemClock.elapsedRealtime();
+        if (wall != 0 && now - wallAt < 30_000) return wall;
+        int is = phone ? 0xFF26282E : 0xFFDADCE2;
+        try {
+            android.app.WallpaperColors c = Build.VERSION.SDK_INT < 27 ? null : android.app.WallpaperManager.getInstance(s).getWallpaperColors(android.app.WallpaperManager.FLAG_SYSTEM);
+            if (c != null) {
+                is = c.getPrimaryColor().toArgb() | 0xFF000000;
+                // A bright wallpaper can have a dark main colour, and the other way round. Android knows which letters can be read on it.
+                boolean bright = Build.VERSION.SDK_INT >= 31 ? (c.getColorHints() & android.app.WallpaperColors.HINT_SUPPORTS_DARK_TEXT) != 0 : FrostMath.light(new int[] {is}) >= 128;
+                for (android.graphics.Color other : new android.graphics.Color[] {c.getSecondaryColor(), c.getTertiaryColor()}) {
+                    if (other == null || FrostMath.light(new int[] {is}) >= 128 == bright) continue;
+                    is = other.toArgb() | 0xFF000000;
+                }
+            }
+        } catch (RuntimeException e) { Log.i(TalkService.TAG, "glass: " + e); }
+        wall = is;
+        wallAt = now;
+        return is;
     }
 
     private static int[] haze(int[] px, int w, int h, int cols, int rows, boolean white) { return FrostMath.haze(FrostMath.readable(FrostMath.ground(px, w, h, cols, rows, white), white), cols, rows); }

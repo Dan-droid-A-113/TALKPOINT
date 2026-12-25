@@ -8,6 +8,8 @@ package com.talkpoint;
  * Without "only after its name", everyone in the room is heard. So when talk goes on that isn't a request, the panel stops
  * opening for it and only the strip shows it, until the next request.
  *
+ * With the dynamic island switched off nothing ever opens: all of it is said in the strip, a small capsule.
+ *
  * [feature: glass island] Plain Java with no Android in it, so it can be tested on a computer. How it looks is in IslandFace.
  */
 final class IslandPlan {
@@ -27,9 +29,11 @@ final class IslandPlan {
     String text = "";                                    // in the panel: what came of it, or "" so far. In the strip: its words
     boolean live;                                        // what was said may still go on
     boolean warning;                                     // turned round, black on white: something the person has to notice
+    boolean small;                                       // the dynamic island is off, so it stays a small capsule
 
     private static final long NEVER = -10_000_000;
     private boolean typing, thinking, thinkingForThem;
+    private boolean theirs, answered;                    // what's in the small capsule belongs to something that was asked for; it's what Talkpoint says to that
     private long until, changedAt, heardAt = NEVER, turnUntil, talkAt = NEVER, taskAt = NEVER;
     private int talk;
     private String queued;
@@ -88,12 +92,15 @@ final class IslandPlan {
         warning = false;
         if (mine || now - talkAt > TALK_MS) talk = 0;
         // Of something that may only be a sound, the second word is waited for.
-        boolean open = room && (mine || talk < TALK && (!goesOn || form == Form.PANEL || words.trim().indexOf(' ') > 0));
+        boolean open = room && (mine || talk < TALK && (!goesOn || open() || words.trim().indexOf(' ') > 0));
         if (!mine && !goesOn) { talk++; talkAt = now; }
         if (mine || open) { turnUntil = now + TURN_MS; heardAt = now; } else turnUntil = 0;
+        theirs = open;
+        answered = false;
+        if (small) open = false;
         form = open ? Form.PANEL : Form.STRIP;
         heard = open ? words : "";
-        text = open ? "" : words;
+        text = open ? "" : small && !goesOn ? "“" + words + "”" : words;
         live = goesOn;
         left = -1;
         changedAt = now;
@@ -114,6 +121,9 @@ final class IslandPlan {
         // How a long task ended is what was asked for, however long ago that was.
         boolean open = room && !warn && (task ? now - heardAt < TASK_START_MS : answer(now) || now - taskAt < TASK_STEP_MS);
         if (!warn) taskAt = task ? now : NEVER;
+        theirs = open;
+        answered = true;
+        if (small) open = false;
         form = open ? Form.PANEL : Form.STRIP;
         if (!open) heard = "";
         text = open ? news(s, heard) : s;
@@ -121,7 +131,7 @@ final class IslandPlan {
         warning = warn;
         left = -1;
         changedAt = now;
-        until = now + (warn ? WARN_MS : open ? reading(s) : STRIP_MS);
+        until = now + (warn ? WARN_MS : open ? reading(s) : small ? Math.max(STRIP_MS, reading(s)) : STRIP_MS);
     }
 
     /** What was said is in the panel already, so it isn't said back. "" when there's nothing else in it: then those words stay big. */
@@ -132,7 +142,10 @@ final class IslandPlan {
     }
 
     /** What's said now belongs to what was asked for, so it goes in the panel. */
-    private boolean answer(long now) { return now < turnUntil || form == Form.PANEL || thinkingForThem; }
+    private boolean answer(long now) { return now < turnUntil || open() || thinkingForThem; }
+
+    /** The panel is open, or would be if it weren't to stay small. */
+    private boolean open() { return form == Form.PANEL || small && theirs && form == Form.STRIP; }
 
     /** The last request isn't done yet and the person may want to stop it, so the next words are big again. */
     void turn(long now) { turnUntil = Math.max(turnUntil, now + TURN_MS); }
@@ -169,7 +182,7 @@ final class IslandPlan {
     void rest() {
         queued = null;
         heard = "";
-        live = warning = false;
+        live = warning = theirs = answered = false;
         form = typing ? Form.STRIP : Form.CIRCLE;
         text = typing ? TYPING : "";
         if (!kept.isEmpty()) { form = Form.STRIP; text = kept; }                // [feature: record action]
@@ -195,8 +208,8 @@ final class IslandPlan {
         }
         if (!words()) return -1;
         if (now < until) return until - now;
-        if (form == Form.PANEL && (thinking || underWay && !task) && now - changedAt < LATEST_MS) return 400;
-        if (form == Form.PANEL && !text.isEmpty()) turnUntil = 0;              // answered. What comes later is about something else
+        if (open() && (thinking || underWay && !task) && now - changedAt < LATEST_MS) return 400;
+        if (open() && (small ? answered : !text.isEmpty())) turnUntil = 0;              // answered. What comes later is about something else
         rest();
         return -1;
     }

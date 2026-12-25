@@ -97,12 +97,18 @@ final class FrostMath {
      * colour doesn't change from one page to the next without need.
      */
     static boolean white(int[] px, int w, int h, int[] forDark, int[] forWhite, int cols, int rows, float pale, boolean guess) {
+        return white(px, w, h, w / 20, h / 12, w * 4 / 5, h * 4 / 5, forDark, forWhite, cols, rows, pale, 3, guess);
+    }
+
+    /** The words are within l, t, r and b. least: how much they have to stand out. Small letters need more than large ones. */
+    static boolean white(int[] px, int w, int h, int l, int t, int r, int b, int[] forDark, int[] forWhite, int cols, int rows, float pale, float least, boolean guess) {
         int dark = 0, white = 0, all = 0;
-        for (int y = h / 12; y < h * 4 / 5; y += 5) for (int x = w / 20; x < w * 4 / 5; x += 5) {
+        final float bright = least * (0.007f + 0.05f) - 0.05f, dim = 1.05f / least - 0.05f;
+        for (int y = t; y < b; y += 5) for (int x = l; x < r; x += 5) {
             int p = px[y * w + x], k = Math.min(rows - 1, y * rows / h) * cols + Math.min(cols - 1, x * cols / w);
             all++;
-            if (shines(p, forDark[k], pale) >= 0.121f) dark++;                 // (0.121 + 0.05) / (0.007 + 0.05) = 3
-            if (shines(p, forWhite[k], pale) <= 0.30f) white++;                // 1.05 / (0.30 + 0.05) = 3
+            if (shines(p, forDark[k], pale) >= bright) dark++;
+            if (shines(p, forWhite[k], pale) <= dim) white++;
         }
         return Math.abs(white - dark) < all * 0.04f ? guess : white > dark;
     }
@@ -178,6 +184,30 @@ final class FrostMath {
     }
 
     private static int full(float v, float grey) { return Math.max(0, Math.min(255, Math.round(grey + (v - grey) * 1.22f))); }
+
+    /** Whether anything in the picture is see-through. On the home screen that's where the wallpaper is: it belongs to no app, so it's in no app's picture. */
+    static boolean holes(int[] px) {
+        for (int i = 0; i < px.length; i += 7) if (px[i] >>> 24 < 250) return true;
+        return false;
+    }
+
+    /** How much there is at each dot of the nearly sharp picture, 0 to 255. Asked before the holes are filled. */
+    static int[] there(int[] px, int w, int h, int cols, int rows) {
+        int[] a = new int[cols * rows];
+        for (int y = 0; y < rows; y++) for (int x = 0; x < cols; x++) a[y * cols + x] = px[Math.min(h - 1, 2 * y) * w + Math.min(w - 1, 2 * x)] >>> 24;
+        return a;
+    }
+
+    /** Fills them with one colour, the wallpaper's own. */
+    static void fill(int[] px, int wall) {
+        int r = wall >> 16 & 255, g = wall >> 8 & 255, b = wall & 255;
+        for (int i = 0; i < px.length; i++) {
+            int a = px[i] >>> 24;
+            if (a == 255) continue;
+            int p = px[i], no = 255 - a;
+            px[i] = 0xFF000000 | ((p >> 16 & 255) * a + r * no) / 255 << 16 | ((p >> 8 & 255) * a + g * no) / 255 << 8 | ((p & 255) * a + b * no) / 255;
+        }
+    }
 
     /** Averages each spot with its neighbours along one direction. step: from one to the next, line: from one line to the next. */
     private static void pass(float[] from, float[] to, int n, int lines, int step, int line) {

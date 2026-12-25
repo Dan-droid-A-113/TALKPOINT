@@ -10,8 +10,8 @@ android {
         applicationId 'com.talkpoint.voice'
         minSdk 26
         targetSdk 35
-        versionCode 37
-        versionName '0.34'
+        versionCode 38
+        versionName '0.35'
         // Every phone this is used on is 64-bit ARM; leaving the rest out saves about 100 MB.
         ndk { abiFilters 'arm64-v8a' }
         // Only with -Pprofile=true, for a test build: what takes how long can then be measured from the computer. Never in what others get.

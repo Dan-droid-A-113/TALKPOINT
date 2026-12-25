@@ -214,6 +214,7 @@ public class TalkService extends AccessibilityService {
         actions.stopReplay("");                     // [feature: record action]
         picker.stop();                              // [feature: select several]
         remote.stop();                              // [feature: tv and fan remote]
+        below.stop();                               // [feature: further down]
         flowGeneration++;
         listGeneration++;
         flows = 0;
@@ -339,6 +340,7 @@ public class TalkService extends AccessibilityService {
             if ("com.talkpoint.REC".equals(in.getAction())) { if (in.hasExtra("add")) recordingFile(in.getStringExtra("add")); else if (TestRun.active(TalkService.this)) Log.i(TAG, "REC " + actions.test(in.getStringExtra("where"), in.getStringExtra("steps"))); return; }
             if ("com.talkpoint.PICK".equals(in.getAction()) && TestRun.active(TalkService.this)) { picker.test(String.valueOf(in.getStringExtra("what"))); return; }       // [feature: select several]
             if ("com.talkpoint.LOOK".equals(in.getAction()) && TestRun.active(TalkService.this)) { screenLook.test(String.valueOf(in.getStringExtra("what"))); return; }       // [feature: look at the screen]
+            if ("com.talkpoint.PRESS".equals(in.getAction()) && TestRun.active(TalkService.this)) { below.test(String.valueOf(in.getStringExtra("name")), String.valueOf(in.getStringExtra("how"))); return; }       // [feature: further down]
             if ("com.talkpoint.TREE".equals(in.getAction()) && TestRun.active(TalkService.this)) { tree(); return; }
             if ("com.talkpoint.NAP".equals(in.getAction()) && TestRun.active(TalkService.this)) { if (needle != null) needle.stop("for a test"); return; }       // [feature: Needle]
             if ("com.talkpoint.PICTURE".equals(in.getAction()) && TestRun.active(TalkService.this)) { startActivity(new Intent(TalkService.this, PictureActivity.class).putExtra("page", in.getStringExtra("page")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK)); return; }         // [feature: look at the screen] the page
@@ -962,20 +964,19 @@ public class TalkService extends AccessibilityService {
     private Island island;
     private boolean liveMine;              // what's being said right now is surely for Talkpoint
 
-    /** Puts it there or takes it away, whichever its switch says. Without it, the words are in a plain pill. */
+    /** The glass at the top: with the dynamic island on it opens into a panel, and otherwise it stays a small circle and a small capsule. */
     private void showIsland() {
-        boolean want = Features.on(this, Features.ISLAND), soft = Features.on(this, Features.GLASS), clear = Features.on(this, Features.CLEAR), moves = Features.on(this, Features.MOVES);
-        if (!want) noIsland();
-        else if (island != null) island.glass(soft, clear, moves);
+        boolean little = !Features.on(this, Features.ISLAND), soft = Features.on(this, Features.GLASS), clear = Features.on(this, Features.CLEAR), moves = Features.on(this, Features.MOVES);
+        if (island != null) { island.little(little); island.glass(soft, clear, moves); }
         else try {
-            island = new Island(this, wm, overlay, soft, clear, moves, new Island.Host() {
+            island = new Island(this, wm, overlay, little, soft, clear, moves, new Island.Host() {
                 @Override public boolean underWay() { return TalkService.this.underWay(); }
                 @Override public boolean room() { return overlay.mode == Overlay.Mode.NONE && !asker.open() && !(writer.typing() && island != null && writer.under(island.whole())); }
                 @Override public boolean task() { return ultra.steps() || actions.replaying() && !actions.replayWaits(); }
                 @Override public boolean busy() { return thinking || brainWaiting != null || ultra.busy(); }
                 @Override public boolean attentive() { return !sleeping && (wakeOn(TalkService.this) && SystemClock.uptimeMillis() < windowUntil || writer.typing() || asker.open() || pending != null || ultra.waiting() || remote.pairing() || actions.naming() || actions.replayWaits()); }
                 @Override public void words(boolean on, Rect at) { touchable(on); }
-                @Override public void failed() { main.post(() -> { if (island == null) return; noIsland(); overlay.say("The glass island had a problem, so the plain pill is back"); }); }
+                @Override public void failed() { main.post(() -> { if (island == null) return; noIsland(); overlay.say("The glass had a problem, so the plain capsule is back"); }); }
             });
             overlay.island(island);
             overlay.recording(actions.label());
@@ -987,7 +988,6 @@ public class TalkService extends AccessibilityService {
         final int was = island != null ? island.clearness() : Island.clearness(this), now = IslandPlan.clearness(Fuzzy.normalize(said), was);
         if (now < 0) return false;
         keepWindow();
-        if (!Features.on(this, Features.ISLAND)) { overlay.say("That's for the dynamic island. Say “turn on the dynamic island” first"); return true; }
         if (!Features.on(this, Features.CLEAR)) { overlay.say("The glass is frosted. Say “switch to clear glass” first"); return true; }
         if (now == was) { overlay.say(was == 0 ? "It can't get softer than that. Say “switch to frosted glass” for that" : was == 100 ? "It can't get any clearer" : "The glass is " + IslandPlan.clear(was) + " already"); return true; }
         clearness(now);
@@ -1282,6 +1282,7 @@ public class TalkService extends AccessibilityService {
         f.addAction("com.talkpoint.TREE");
         f.addAction("com.talkpoint.NAP");
         f.addAction("com.talkpoint.PICTURE");
+        f.addAction("com.talkpoint.PRESS");                             // [feature: further down]
         f.addAction("com.talkpoint.REC");
         f.addAction("com.talkpoint.LOOK");              // [feature: look at the screen]
         f.addAction("com.talkpoint.PICK");              // [feature: select several]
@@ -1927,6 +1928,7 @@ public class TalkService extends AccessibilityService {
         if (actions.naming()) return 1300;            // [feature: record action] a name can be a few words
         if (actions.replaying() && !asker.open() && pending == null && OneShot.STOP.matcher(t).matches()) return 150;
         if (picker.busy() && !asker.open() && pending == null && OneShot.STOP.matcher(t).matches()) return 150;           // [feature: select several]
+        if (below.busy() && !asker.open() && pending == null && OneShot.STOP.matcher(t).matches()) return 150;            // [feature: further down]
         if (pending == null) {
             long answer = asker.settle(raw);
             if (answer >= 0) return answer;
@@ -2014,11 +2016,12 @@ public class TalkService extends AccessibilityService {
                 Rect tb = new Rect();
                 target.getBoundsInScreen(tb);
                 if (tb.isEmpty() || !Rect.intersects(tb, scr) || wholeScreen(tb, scr)) continue;
-                Target t = new Target(target, tb, label);
+                Target t = new Target(target, tb, label).at(n);
                 t.score = sc;
                 out.add(t);
             }
         }
+        WebTap.onlyInner(out);                                                                       // [feature: web taps]
         return out;
     }
 
@@ -2977,7 +2980,7 @@ public class TalkService extends AccessibilityService {
             if (mine != flowGeneration) { thinking = false; return; }
             List<SeenText.Hit> h = problem == null ? SeenText.find(words, lines) : new ArrayList<>();
             Log.i(TAG, "text reader: " + (problem != null ? problem : lines.size() + " lines in " + Eyes.lastMs + " ms, picture " + Eyes.pictureMs + " ms, '" + Private.of(words) + "' -> " + (Private.open() ? h : h.size() + " places")));
-            if (h.isEmpty()) { looked(no, problem != null ? problem : "I can't see “" + words + "” on the screen either. Try “show numbers”"); return; }
+            if (h.isEmpty()) { looked(no, problem != null ? problem : "I can't see “" + words + "” on the screen either. " + (furtherOn() ? "Say “look further down”, or “show numbers”" : "Try “show numbers”")); return; }         // [feature: further down]
             looked(null, null);
             List<Target> all = new ArrayList<>();
             for (SeenText.Hit x : h) all.add(new Target(null, new Rect(x.l, x.t, x.r, x.b), x.text));
@@ -3060,7 +3063,7 @@ public class TalkService extends AccessibilityService {
         @Override public void done(int begun) { if (begun == flowGeneration) flows--; looked(null, null); }
         @Override public void say(String s) { if (numbers.on() && overlay.mode == Overlay.Mode.NUMBERS) clearMarks(); overlay.turn(); overlay.say(s); }          // the panel needs room; the numbers come back
         @Override public void aloud(String s) { speak(s); }
-        @Override public int room() { return island != null ? 260 : 60; }
+        @Override public int room() { return island == null ? 60 : island.little() ? 90 : 260; }
     });
     private boolean lookingAgain;          // Android's list is wanted without what the last look added
     private boolean onlyForNow;            // number mode is on because of a look, and goes with the first number that's said
@@ -3767,6 +3770,7 @@ public class TalkService extends AccessibilityService {
             case READ: read(o.app); break;
             case LOOK: screenLook.start(o); break;                                                   // [feature: look at the screen]
             case ZOOM: zoom(o, zoomAt); break;                                                       // [feature: zoom]
+            case BELOW: further(o, said); break;                                                     // [feature: further down]
             case REMOTE: remote.go(o); break;                                                        // [feature: tv and fan remote]
             case PICK: if (!pressedByName(o, said)) picker.start(o); break;                          // [feature: select several]
             case STEPS: runList(o.steps, 0); break;
@@ -3812,9 +3816,8 @@ public class TalkService extends AccessibilityService {
         Features.set(this, id, on);
         if (was != on) undoWith("switching " + Features.name(id).toLowerCase(Locale.ROOT) + (on ? " on" : " off"), () -> Features.set(this, id, was));
         Log.i(TAG, "feature " + id + " " + (on ? "on" : "off"));
-        if (id.equals(Features.CLEAR) && Features.on(this, Features.ISLAND)) { overlay.say((on ? "Clear glass" : "Frosted glass") + (was == on ? " already" : "")); return; }       // [feature: glass island]
-        if (id.equals(Features.ISLAND)) { overlay.say(on ? "Dynamic island" + (was ? " is on already" : "") : "Back to the capsule"); return; }       // [feature: glass island]
-        if ((id.equals(Features.CLEAR) || id.equals(Features.GLASS) || id.equals(Features.MOVES)) && !Features.on(this, Features.ISLAND)) { overlay.say(Features.name(id) + ": " + (on ? "on" : "off") + ". It's for the dynamic island, which is off"); return; }       // [feature: glass island]
+        if (id.equals(Features.CLEAR)) { overlay.say((on ? "Clear glass" : "Frosted glass") + (was == on ? " already" : "")); return; }       // [feature: glass island]
+        if (id.equals(Features.ISLAND)) { overlay.say(on ? "Dynamic island" + (was ? " is on already" : "") : "Back to the small capsule"); return; }       // [feature: glass island]
         overlay.say(Features.name(id) + (was == on ? " was already " : ": ") + (on ? "on" : "off"));
     }
 
@@ -4582,6 +4585,8 @@ public class TalkService extends AccessibilityService {
         if (n == null) return false;
         AccessibilityNodeInfo t = n;
         for (int up = 0; up < 6 && t != null && !t.isClickable(); up++) t = t.getParent();
+        final AccessibilityNodeInfo on = t == null ? n : t;
+        if (webTap.press(on, n, Action.TAP, () -> on.performAction(AccessibilityNodeInfo.ACTION_CLICK))) return true;                 // [feature: web taps]
         if (t != null && t.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true;
         Rect b = new Rect();
         n.getBoundsInScreen(b);
@@ -5712,6 +5717,7 @@ public class TalkService extends AccessibilityService {
 
     private void handle(List<String> alternatives) {
         if (!sleeping && !inSteps && !inList && pickSaid(alternatives)) return;                      // [feature: select several]
+        if (!sleeping && !inSteps && !inList && furtherStops(alternatives)) return;                  // [feature: further down]
         if (!sleeping && !inSteps && !inList && remoteSaid(alternatives)) return;                    // [feature: tv and fan remote]
         if (!sleeping && !inSteps && !inList && recordingSaid(alternatives)) return;                 // [feature: record action]
         if (!sleeping && !inSteps && !writer.typing() && UPDATE.matcher(Fuzzy.normalize(alternatives.get(0))).matches()) {
@@ -5933,12 +5939,21 @@ public class TalkService extends AccessibilityService {
                 if (!tapByName(m.group(2), a, false)) open(m.group(2), true);
                 return;
             }
-            if (!tapByName(m.group(2), a, true)) {
+            final boolean on = !onceMore && looksFurther();                // [feature: further down]
+            quietly = on;                                                  // [feature: further down]
+            boolean there;
+            try { there = tapByName(m.group(2), a, true); } finally { quietly = false; }
+            if (!there) {
                 if (elseMeant(raw)) return;                // [feature: learned words]
-                if (meantTwice(java.util.Collections.singletonList(raw), () -> run(t, raw))) return;       // [feature: second listener]
-                // The words as they were said: "tap play now" loses its "now" as a polite word on the way here.
-                String as = raw.trim().replaceAll("[.!?]+$", "");
-                notListed(as, as.replaceFirst("(?i)^(?:(?:please|can you|could you|now|hey|ok|okay) )*(?:press and hold|long press|double tap|go to|tap|click|press|select|touch|hit|choose)(?: on)?(?: the)? ", ""), a, null, null);
+                final String name = m.group(2);
+                final Runnable others = () -> {
+                    if (meantTwice(java.util.Collections.singletonList(raw), () -> run(t, raw))) return;       // [feature: second listener]
+                    // The words as they were said: "tap play now" loses its "now" as a polite word on the way here.
+                    String as = raw.trim().replaceAll("[.!?]+$", "");
+                    if (notListed(as, as.replaceFirst("(?i)^(?:(?:please|can you|could you|now|hey|ok|okay) )*(?:press and hold|long press|double tap|go to|tap|click|press|select|touch|hit|choose)(?: on)?(?: the)? ", ""), a, null, null)) return;
+                    overlay.say("Couldn't find “" + name + "”" + (furtherOn() ? " here. Say “look further down”, or “show numbers”" : ". Try show numbers"));       // [feature: further down]
+                };
+                if (on) further(name, a, raw, others); else others.run();              // [feature: further down]
             }
             return;
         }
@@ -5982,7 +5997,9 @@ public class TalkService extends AccessibilityService {
         final Rect bounds;
         final String label;
         double score;
+        AccessibilityNodeInfo name;                // where the label stands, when that's something in it [feature: web taps]
         Target(AccessibilityNodeInfo n, Rect b, String l) { node = n; bounds = b; label = l; }
+        Target at(AccessibilityNodeInfo name) { this.name = name; return this; }                      // [feature: web taps]
     }
 
     Rect screen() {
@@ -6025,7 +6042,7 @@ public class TalkService extends AccessibilityService {
         for (int i = 0; i < n.getChildCount(); i++) walk(n.getChild(i), v, scr, depth + 1, budget);
     }
 
-    private static String ownLabel(AccessibilityNodeInfo n) {
+    static String ownLabel(AccessibilityNodeInfo n) {
         CharSequence s = n.getText();
         if (s == null || s.length() == 0) s = n.getContentDescription();
         if ((s == null || s.length() == 0) && Build.VERSION.SDK_INT >= 26) s = n.getHintText();
@@ -6033,7 +6050,7 @@ public class TalkService extends AccessibilityService {
         return s == null ? "" : s.toString();
     }
 
-    private static boolean actionable(AccessibilityNodeInfo n) {
+    static boolean actionable(AccessibilityNodeInfo n) {
         return n.isClickable() || n.isLongClickable() || n.isEditable() || n.isCheckable();
     }
 
@@ -6087,6 +6104,7 @@ public class TalkService extends AccessibilityService {
             for (Target t : list) if (t.bounds.equals(b)) return;   // same thing nested twice
             list.add(new Target(n, b, ownLabel(n)));
         });
+        WebTap.onlyInner(list);                                                                      // [feature: web taps]
         if (!lookingAgain) screenLook.add(list);                                                     // [feature: look at the screen]
         // Reading order: top to bottom, then left to right.
         inRows(list);
@@ -6108,7 +6126,7 @@ public class TalkService extends AccessibilityService {
      * How well a name fits a label. "Search" doesn't mean "Voice search": something that would turn
      * on the microphone or camera has to be asked for by that name.
      */
-    private static double named(String name, String label) {
+    static double named(String name, String label) {
         double s = Fuzzy.score(name, label);
         Matcher m = SENSES.matcher(Fuzzy.normalize(label));
         while (m.find()) if (!Fuzzy.normalize(name).contains(m.group(1))) return s - 0.35;
@@ -6137,7 +6155,7 @@ public class TalkService extends AccessibilityService {
             Rect tb = new Rect();
             target.getBoundsInScreen(tb);
             if (wholeScreen(tb, scr)) return;
-            Target t = new Target(target, tb, ownLabel(n));
+            Target t = new Target(target, tb, ownLabel(n)).at(n);
             t.score = v;
             Target prev = all.get(tb.flattenToString());
             if (prev == null || prev.score < v) all.put(tb.flattenToString(), t);
@@ -6172,7 +6190,7 @@ public class TalkService extends AccessibilityService {
             Rect tb = new Rect();
             target.getBoundsInScreen(tb);
             if (wholeScreen(tb, scr)) return;
-            Target t = new Target(target, tb, label);
+            Target t = new Target(target, tb, label).at(n);
             t.score = s;
             Target prev = best.get(tb.flattenToString());
             if (prev == null || prev.score < s) best.put(tb.flattenToString(), t);
@@ -6192,7 +6210,7 @@ public class TalkService extends AccessibilityService {
     }
 
     /** Something as big as the screen is a page with that name, not a button. */
-    private static boolean wholeScreen(Rect b, Rect scr) { return (long) b.width() * b.height() > 0.6 * scr.width() * scr.height(); }
+    static boolean wholeScreen(Rect b, Rect scr) { return (long) b.width() * b.height() > 0.6 * scr.width() * scr.height(); }
 
     /** Finds what the user named. Acts if one thing clearly matches, numbers the options if several do. */
     private boolean tapByName(String name, Action action, boolean explicit) {
@@ -6227,12 +6245,13 @@ public class TalkService extends AccessibilityService {
             String key = tb.flattenToString();
             Target prev = best.get(key);
             if (prev == null || prev.score < s) {
-                Target t = new Target(target, tb, label);
+                Target t = new Target(target, tb, label).at(n);
                 t.score = s;
                 best.put(key, t);
             }
         });
         List<Target> found = new ArrayList<>(best.values());
+        WebTap.onlyInner(found);                                                                     // [feature: web taps]
         found.sort((a, b) -> Double.compare(b.score, a.score));
         if (found.isEmpty() && explicit && q.length() >= 3) found = soundsLike(q, scr);
         // "the chat box", "search bar", "message field": a text box usually has no such words on it.
@@ -6247,7 +6266,7 @@ public class TalkService extends AccessibilityService {
         if (explicit && (found.isEmpty() || found.get(0).score < 0.9)) { List<Target> d = drawn(name, scr); if (!d.isEmpty()) found = d; }
         if (explicit && screenLook.tap(name, action, found.isEmpty() ? 0 : found.get(0).score)) return true;          // [feature: look at the screen] known from a look a moment ago
         if (found.isEmpty() || found.get(0).score < floor) {
-            if (explicit) overlay.say("Couldn't find “" + name + "”. Try show numbers");
+            if (explicit && !quietly) overlay.say("Couldn't find “" + name + "”. Try show numbers");
             return false;
         }
         Target top = found.get(0);
@@ -6306,6 +6325,12 @@ public class TalkService extends AccessibilityService {
         enoughNumbers();                                                                             // [feature: look at the screen]
     }
 
+    /** What's in a web page is touched like with a finger. [feature: web taps] */
+    private final WebTap webTap = new WebTap(this, new WebTap.Host() {
+        @Override public void touch(int x, int y, Action a) { gestureTap(x, y, a); }
+        @Override public void later(long ms, Runnable r) { TalkService.this.later(ms, r); }
+    });
+
     private void act(Target t, Action a) {
         actions.acts(t.node, t.bounds, a);           // [feature: record action]
         String name = t.label.isEmpty() ? "it" : t.label;
@@ -6313,8 +6338,9 @@ public class TalkService extends AccessibilityService {
         boolean done = false;
         AccessibilityNodeInfo n = t.node;                 // none when the text reader found it
         if (n != null) n.refresh();
-        if (n != null && a == Action.TAP && n.isClickable()) done = n.performAction(AccessibilityNodeInfo.ACTION_CLICK);
-        if (n != null && a == Action.LONG && n.isLongClickable()) done = n.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK);
+        done = webTap.press(n, t.name, a, () -> n.performAction(a == Action.LONG ? AccessibilityNodeInfo.ACTION_LONG_CLICK : AccessibilityNodeInfo.ACTION_CLICK));      // [feature: web taps]
+        if (!done && n != null && a == Action.TAP && n.isClickable()) done = n.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+        if (!done && n != null && a == Action.LONG && n.isLongClickable()) done = n.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK);
         Log.i(TAG, "act on '" + Private.of(t.label) + "' " + t.bounds + " click=" + done);
         if (!done) gestureTap(t.bounds.centerX(), t.bounds.centerY(), a);
         screenLook.tapped(t);                                                                        // [feature: look at the screen]
@@ -6374,7 +6400,7 @@ public class TalkService extends AccessibilityService {
 
     // ------------------------------------------------------------------ gestures
 
-    private void gestureTap(int x, int y, Action a) {
+    void gestureTap(int x, int y, Action a) {
         Path p = new Path();
         p.moveTo(x, y);
         GestureDescription.Builder g = new GestureDescription.Builder();
@@ -6483,6 +6509,59 @@ public class TalkService extends AccessibilityService {
             swipe(x0 - sign * d, cy, x0 + sign * d, cy, ms);
         }
         overlay.say((finger ? "Swiped " : "Scrolled ") + dir);
+    }
+
+    // ------------------------------------------------------------------ further down the page [feature: further down]
+
+    private final BelowPage below = new BelowPage(this, main, new BelowPage.Host() {
+        @Override public int begin() { flows++; return flowGeneration; }
+        @Override public void done(int begun) { if (begun == flowGeneration) flows--; }
+        @Override public void later(long ms, Runnable r) { TalkService.this.later(ms, r); }
+        @Override public void say(String words) { overlay.turn(); overlay.say(words); }
+        @Override public boolean asking() { return asker.open(); }
+        @Override public void ask(String title, String detail, String yes, Runnable go) { asker.confirm(title, detail, yes, go, null, "Nothing pressed"); }
+        @Override public void press(AccessibilityNodeInfo n, AccessibilityNodeInfo name, Rect at, String label, Action a) { act(new Target(n, at, label).at(name), a); }
+        @Override public void found() { foundLate(); }                                                   // [feature: learned words]
+        @Override public void outline(Rect at) { overlay.outline(at); }
+    });
+    private boolean quietly;                           // not on the screen isn't the end of it yet, so nothing is said about that
+    private String missing = "";                       // the last name that wasn't on the screen, for "look further down"
+    private Action missingFor = Action.TAP;
+    private long missingAt;
+
+    WindowManager windows() { return wm; }
+
+    /** "Stop" while a page is being looked through. The page stays where it is then. */
+    private boolean furtherStops(List<String> heard) {
+        if (!below.busy() || asker.open() || pending != null || !OneShot.STOP.matcher(Fuzzy.normalize(heard.get(0))).matches()) return false;
+        dropFlows();
+        overlay.say("Stopped");
+        return true;
+    }
+
+    private boolean looksFurther() { return Features.on(this, Features.BELOW) && !actions.launcher(front()); }
+
+    /** What was to be tapped isn't on the screen, so the rest of the page is looked at. others: what's tried when it isn't there either. */
+    private void further(String name, Action a, String said, Runnable others) {
+        missing = name;
+        missingFor = a;
+        missingAt = SystemClock.elapsedRealtime();
+        lateSaid = said;                               // [feature: learned words]
+        below.begin(name, a, Below.How.USUAL, others);
+    }
+
+    /** The page goes on further down, and that may be said. */
+    private boolean furtherOn() { return Features.on(this, Features.BELOW) && below.more(); }
+
+    /** "Submit the form", "scroll down to contact us", "look further down". */
+    private void further(OneShot o, String said) {
+        boolean again = o.text.isEmpty(), tap = again || o.app.equals("tap"), alone = o.end.equals("alone");
+        final String name = again ? SystemClock.elapsedRealtime() - missingAt < 90_000 ? missing : "" : o.text;
+        if (name.isEmpty()) { overlay.say("Say what to look for, like “scroll down to submit”"); return; }
+        if (tap && !again && !alone && tapByName(name, Action.TAP, false)) return;                 // it's there to be seen
+        lateSaid = null;                               // [feature: learned words] a rule understood this, there's nothing to learn from it
+        below.begin(name, tap ? again ? missingFor : Action.TAP : null, alone ? Below.How.LISTED : Below.How.ALWAYS,
+                () -> miss(said, "Heard “" + q(said) + "”, but there's no such button on this page"));
     }
 
     // ------------------------------------------------------------------ zoom [feature: zoom]
@@ -6622,7 +6701,7 @@ public class TalkService extends AccessibilityService {
             AccessibilityNodeInfo bar = searchBar();
             if (bar != null) {
                 Log.i(TAG, "no text box; opening search bar first");
-                bar.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                press(bar);
                 later(800, () -> typeText(words, mayOpenSearch - 1, on));
                 return;
             }
