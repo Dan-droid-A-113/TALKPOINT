@@ -5,6 +5,7 @@ Use a phone or a computer by voice alone.
 | Folder | What's in it |
 |---|---|
 | [`android`](android/README.md) | **Talkpoint, the app for Android** |
+| [`link`](link/README.md) | The phone and the laptop as one: "open WhatsApp on my laptop", said to the phone, opens it on the laptop. Works together with Skydive, which isn't in this repository yet |
 | [`windows-voice-mouse`](windows-voice-mouse/README.md) | The first program: mouse and keyboard by voice on Windows. `setup.bat` once, then `run.bat` |
 
 To use the app, get it from the [update page](https://github.com/Dan-droid-A-113/talkpoint-updates/releases/latest). From then on it says by itself when there's a newer version.

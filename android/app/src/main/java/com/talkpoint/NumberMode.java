@@ -47,7 +47,7 @@ final class NumberMode {
     private final Handler main;
     private boolean on;
     private int eventsBefore;                  // what Android told the service about before number mode
-    private long waitingSince, lastLook, usedAt, changedAt;
+    private long waitingSince, lastLook, usedAt, changedAt, took;
     private int quiet, held;                   // looks in a row that found nothing new; times it waited for someone talking
     private List<TalkService.Target> shown = Collections.emptyList(), before = Collections.emptyList();
 
@@ -116,7 +116,7 @@ final class NumberMode {
         if (!on) return;
         long now = SystemClock.uptimeMillis();
         if (waitingSince == 0) waitingSince = now;
-        long gap = Math.min(4000, GAP << Math.min(3, Math.max(0, quiet - 2)));
+        long gap = Math.max(Math.min(4000, GAP << Math.min(3, Math.max(0, quiet - 2))), took > 700 ? Math.min(20_000, 5 * took) : 0);             // a page that takes long to look at is looked at less
         long wait = Math.min(ms, Math.max(0, LATEST - (now - waitingSince)));
         wait = Math.max(wait, lastLook + gap - now);
         main.removeCallbacks(look);
@@ -137,6 +137,7 @@ final class NumberMode {
         waitingSince = 0;
         lastLook = now;
         List<TalkService.Target> found = screen.tappable();
+        took = SystemClock.uptimeMillis() - now;
         if (same(found, shown)) { quiet++; screen.draw(shown = found); return; }
         quiet = 0;
         before = shown;

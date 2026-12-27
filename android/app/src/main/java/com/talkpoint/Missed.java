@@ -50,11 +50,11 @@ final class Missed {
 
     static void clear(Context c) { prefs(c).edit().remove(PREF).apply(); new File(c.getExternalFilesDir(null), "missed.txt").delete(); }
 
-    /** Ready to paste. Also left as a file that the test script picks up over the cable. */
+    /** Ready to paste. Also left as a file that the test script picks up over the cable, except before Android 11, where other apps could read it. */
     static String export(Context c) {
         StringBuilder b = new StringBuilder("# Fill in what each should mean, then put it in golden.txt\n");
         for (String[] m : list(c)) b.append(m[0]).append(" => ").append(m[1].isEmpty() ? "?" : "? (it did: " + m[1] + ")").append('\n');
-        try (FileOutputStream out = new FileOutputStream(new File(c.getExternalFilesDir(null), "missed.txt"))) { out.write(b.toString().getBytes(StandardCharsets.UTF_8)); }
+        if (android.os.Build.VERSION.SDK_INT >= 30) try (FileOutputStream out = new FileOutputStream(new File(c.getExternalFilesDir(null), "missed.txt"))) { out.write(b.toString().getBytes(StandardCharsets.UTF_8)); }
         catch (IOException ignored) {}
         return b.toString();
     }

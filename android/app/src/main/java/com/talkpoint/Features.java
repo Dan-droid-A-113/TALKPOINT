@@ -23,8 +23,10 @@ final class Features {
     static final String EAR = "ear";
     static final String KEEP = "keep";                 // [feature: keep typing]
     static final String ZOOM = "zoom";                 // [feature: zoom]
+    static final String LAPTOP = "laptop";             // [feature: laptop]
     static final String REMOTE = "remote";             // [feature: tv and fan remote]
     static final String BELOW = "below";               // [feature: further down]
+    static final String MEDIA = "media";               // [feature: media filter]
 
     /** id, name, what it does, other words for it */
     static final String[][] ALL = {
@@ -53,6 +55,7 @@ final class Features {
             {NUMBERS, "Number mode", "Numbers stay on and follow you to every new screen", "number mode|numbers mode|numbers"},
             {OWNMIC, "Own microphone", "Hears quiet speech, and never misses the first word after a command. Android 13 and later", "own microphone|own mic|quiet speech|hearing"},
             {REST, "Rest in silence", "While nobody speaks, the phone's recognizer rests, which saves battery. Talkpoint's own microphone stays awake and wakes it at the first sound. Android 13 and later", "rest|resting|rest in silence|resting in silence|rests in silence"},          // [feature: rests in silence]
+            {MEDIA, "Media filter", "While music, a reel or a video plays on the phone's own speaker, Talkpoint listens like in a phone call, where that sound is taken out of the microphone. Where a phone can't do that, say “Talkpoint” first while something plays. Needs Talkpoint's own microphone", "media filter|music filter|media filtering|sound filter|echo filter|filter the media|ignoring music|ignoring media"},          // [feature: media filter]
             {EAR, "Second listener", "When a number, a name or an app wasn't heard clearly, a small second recognizer listens to the same words again. Needs a file of 17 MB and Talkpoint's own microphone", "second listener|second ear|other listener|whistle|listening twice"},
             {EYES, "Text reader", "Reads buttons and pictures that Android doesn't list. The small AI calls it only when it's needed. Android 11 and later", "text reader|ocr|o c r|o cr|reading pictures|picture reader"},
             {LOCK, "Lock guard", "While the phone is locked, only harmless commands work, such as the torch, volume, music, time and answering calls. With the voice lock on, your voice can do everything", "lock guard|locked phone|lock screen guard"},
@@ -64,6 +67,7 @@ final class Features {
             {ZOOM, "Zoom", "“Zoom in”, “zoom out a lot”, “zoom in on the top left”, then “more” or “too much”. In pictures, maps, web pages and the camera", "zoom|zooming|pinch"},
             {BELOW, "Further down", "“Tap submit” also works when the button is further down the page: Talkpoint goes there by itself. It asks first when the button sends, pays or deletes something. Also “scroll down to contact us”", "further down|below|scroll to a button|looking further down|look further down"},          // [feature: further down]
             {REMOTE, "TV and fan remote", "“Pair the TV” once, then “turn on the TV”, “TV volume up 5”, “channel 205”, “fan speed 3”. Through the infrared light some phones have at the top", "remote|tv remote|fan remote|remote control|infrared|ir|ir blaster|tv and fan"},
+            {LAPTOP, "Laptop", "“Open WhatsApp on my laptop” opens it there. Pair it once: say “pair my laptop”", "laptop|computer|pc|my laptop"},
             {KILL, "Kill button", "A small button at the top left. One tap turns Talkpoint off", "kill button|kill switch|power button|off button"},
             {IMPORTANT, "Ask first for important people", "Teachers, sir, madam, doctors, and anyone you mark", "important people|vip|ask first"},
     };

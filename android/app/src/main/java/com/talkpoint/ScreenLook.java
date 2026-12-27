@@ -50,7 +50,9 @@ final class ScreenLook {
         int room();                     // how many letters fit where Talkpoint's words are
     }
 
-    private static final String PASSWORD = "There's a box for a password here, so I don't look";
+    private static final String PASSWORD = "There's a box for a password here, so I don't look", TOO_MUCH = "There's too much on this page for me to look through";
+    private static final long LIST_MS = 3000;                // so long it may take to ask for everything on the page: Talkpoint does nothing else meanwhile
+    private long listEnds;
     private static final String MONEY = "I never look at apps for money, passwords and permissions";
     private static final long KEEP = 60_000, LATEST = 12_000;
 
@@ -208,6 +210,7 @@ final class ScreenLook {
         p.home = p.pkg.matches(".*(?:launcher|trebuchet|quickstep|\\.home).*");
         List<Rect> above = new ArrayList<>();
         int[] budget = {4000};
+        listEnds = SystemClock.uptimeMillis() + LIST_MS;
         boolean first = true;
         try {
             Rect box = null;                                 // a question over the page: only that counts, as nothing else can be tapped
@@ -228,11 +231,12 @@ final class ScreenLook {
                 } else if (box != null && b.contains(box)) { p.box = true; seen.put(w.getId(), Collections.singletonList(scr)); continue; }
                 seen.put(w.getId(), new ArrayList<>(above));
                 if (!walk(p, r, scr, 0, above, budget)) return PASSWORD;
+                if (budget[0] <= 0) return TOO_MUCH;                                       // a box for a password may be among the rest
                 above.add(b);
             }
         } catch (RuntimeException e) { Log.i(TalkService.TAG, "look at the screen: " + e); }
         AccessibilityNodeInfo r = first ? s.getRootInActiveWindow() : null;
-        return r != null && !walk(p, r, scr, 0, above, budget) ? PASSWORD : null;
+        return r != null && !walk(p, r, scr, 0, above, budget) ? PASSWORD : budget[0] <= 0 ? TOO_MUCH : null;
     }
 
     /** Not the bars at the top and at the bottom. */
@@ -240,6 +244,7 @@ final class ScreenLook {
 
     private boolean walk(ScreenMap.Page p, AccessibilityNodeInfo n, Rect scr, int deep, List<Rect> above, int[] budget) {
         if (n == null || deep > 60 || budget[0]-- <= 0 || !n.isVisibleToUser()) return true;
+        if ((budget[0] & 15) == 0 && SystemClock.uptimeMillis() > listEnds) { budget[0] = 0; return true; }
         if (n.isPassword()) return false;
         Rect b = new Rect();
         n.getBoundsInScreen(b);
@@ -266,7 +271,7 @@ final class ScreenLook {
             if (n.isEditable() && n.isShowingHintText()) x.text = "";
             p.listed.add(x);
         }
-        for (int i = 0; i < n.getChildCount(); i++) if (!walk(p, n.getChild(i), scr, deep + 1, above, budget)) return false;
+        for (int i = 0, all = n.getChildCount(); i < all && budget[0] > 0; i++) if (!walk(p, n.getChild(i), scr, deep + 1, above, budget)) return false;
         return true;
     }
 

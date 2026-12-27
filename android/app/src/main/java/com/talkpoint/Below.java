@@ -201,10 +201,10 @@ final class Below {
         up[0] = () -> {
             final long was = h.page();
             if (left[0]-- <= 0 || !h.scroll(false)) { over.run(); return; }
-            settle(was, h.page(), h.now() + 900, up[0]);
+            settle(was, h.page(), h.now() + 1600, up[0]);             // a slow phone only begins to move after a while, and told again meanwhile it goes one page instead of two
         };
         final long was = h.page();
-        if (left[0] > 0 && h.home()) settle(was, h.page(), h.now() + 1200, over); else up[0].run();
+        if (left[0] > 0 && h.home()) settle(was, h.page(), h.now() + 1600, over); else up[0].run();
     }
 
     // ------------------------------------------------------------------ there it is
@@ -221,7 +221,7 @@ final class Below {
             if (!h.seen(x) && brought < 4) { busy = true; bring(x, 1); } else h.press(x);
         };
         String ask = !press ? null : many > 1 ? "There are " + many + " with that name. This is the first one further down"
-                : x.other ? "There's no “" + name + "” here, only this" : Guard.press(x.label, x.id) != Guard.Say.GO || Guard.press(name, "") != Guard.Say.GO || BelowSay.ends(x.label) ? pages + brought > 0 ? "It was further down on the page" : "It's on this page" : null;
+                : x.other ? "There's no “" + name + "” here, only this" : Guard.chosen(x.label, x.id) != Guard.Say.GO || Guard.press(name, "") != Guard.Say.GO || BelowSay.ends(x.label) ? pages + brought > 0 ? "It was further down on the page" : "It's on this page" : null;
         h.mark(x, ask != null);
         if (!press) h.say("Here's “" + shortly(x.label) + "”");
         else if (ask != null) h.ask("Press " + (many > 1 ? "this " : "") + "“" + shortly(x.label) + "”?", ask, "Press", go);

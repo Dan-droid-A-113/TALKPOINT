@@ -53,3 +53,9 @@ __pycache__/
 !/claude-test/needle/*.sh
 /claude-test/needle/venv/
 claude-test/job.lock
+claude-test/media/
+# An app that means harm, for the security test on the emulator. Only its source is kept.
+!/claude-test/attacker/
+/claude-test/attacker/build/
+/claude-test/attacker/.gradle/
+/claude-test/attacker/local.properties

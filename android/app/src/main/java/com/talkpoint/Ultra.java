@@ -285,7 +285,7 @@ final class Ultra {
         final AccessibilityNodeInfo n = h.named(label);
         if (n == null) {
             if (tries <= 0) {
-                if (Guard.press(label, "") == Guard.Say.GO && h.lookFor(label, () -> s.later(900, ok), no::because)) return;        // [feature: text reader] never for "pay" and the like
+                if (Guard.chosen(label, "") == Guard.Say.GO && h.lookFor(label, () -> s.later(900, ok), no::because)) return;        // [feature: text reader] never for "pay" and the like
                 no.because("I can't find “" + label + "” on the screen");
                 return;
             }
@@ -293,7 +293,7 @@ final class Ultra {
             s.later(tries == 1 ? 1100 : 900, () -> tap(label, tries - 1, ok, no));
             return;
         }
-        Guard.Say g = Guard.press(label, n.getViewIdResourceName());
+        Guard.Say g = Guard.chosen(label, n.getViewIdResourceName());
         if (g == Guard.Say.NEVER) { no.because("I stop before “" + label + "”. That's for you to do"); return; }
         Runnable go = () -> { if (h.press(n)) s.later(900, ok); else no.because("Couldn't press “" + label + "”"); };
         if (g == Guard.Say.ASK) h.confirm("Press “" + label + "”?", "For: " + task, "Yes", go, () -> no.because("Not pressed. You didn't say yes")); else go.run();

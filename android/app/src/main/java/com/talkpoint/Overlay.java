@@ -79,7 +79,7 @@ final class Overlay extends View {
     int below() { return island != null ? island.below() : Math.round(72 * dp); }
 
     static final String[] HELP = {
-            "Things to say",
+            "Say “Talkpoint”, then",
             "text Dad I'll be late",
             "open Dad on WhatsApp",
             "call Mum, then yes or no",
@@ -140,7 +140,20 @@ final class Overlay extends View {
     /** What was asked for isn't done yet and may still be stopped, so what's said next is as big as an answer. */
     void turn() { if (island != null) island.turn(); }
 
+    private String offered = "";
+
+    /** The last message said: Say “pause”. Then that's an answer to it. */
+    boolean offers(String said) {
+        if (!offered.contains("ay “")) return false;
+        String t = Fuzzy.normalize(said);
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("“([^”]+)”").matcher(offered.substring(offered.indexOf("ay “")));
+        while (m.find()) if (Fuzzy.normalize(m.group(1)).equals(t)) return true;
+        return false;
+    }
+
     void say(String s) {
+        if (s != null && s.length() > 600) s = s.substring(0, 600) + "…";                // nobody reads more than that at the top
+        offered = s == null ? "" : s;
         if (island != null) { log(s, false); island.say(s); return; }
         // The warning about the microphone isn't covered up by the next small message.
         if (warning && SystemClock.uptimeMillis() - statusAt < 2500) { queued = s; removeCallbacks(next); postDelayed(next, 2500); return; }

@@ -1,12 +1,10 @@
 package com.talkpoint;
 
 import android.Manifest;
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.KeyguardManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.graphics.drawable.GradientDrawable;
 import android.hardware.biometrics.BiometricManager;
 import android.hardware.biometrics.BiometricPrompt;
 import android.os.Build;
@@ -17,17 +15,11 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.text.InputType;
 import android.util.TypedValue;
-import android.view.Gravity;
-import android.view.View;
-import android.view.ViewGroup;
 import android.view.WindowManager;
-import android.widget.CompoundButton;
 import android.widget.EditText;
-import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
-import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 
@@ -40,9 +32,8 @@ import java.util.concurrent.Executors;
  * Whose voices may control the phone. Everything here is behind the fingerprint or screen lock,
  * and it locks again as soon as the screen is left.
  */
-public class VoiceActivity extends Activity {
+public class VoiceActivity extends Page {
 
-    private static final int INK = 0xFF000000, PAPER = 0xFFFFFFFF, GRAPHITE = 0xFF4D4D4D, MIST = 0xFFF2F2F2;
     private static final int REQUEST_UNLOCK = 7;
     private static final long RECORD_MS = 4000;
 
@@ -59,22 +50,17 @@ public class VoiceActivity extends Activity {
     private final ExecutorService work = Executors.newSingleThreadExecutor();
     private final VoiceTap tap = new VoiceTap();
     private final List<float[]> prints = new ArrayList<>();
-    private LinearLayout page;
-    private float dp;
     private boolean unlocked, asking, recording;
     private String newName = "";
     private String note = "";
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
-        dp = getResources().getDisplayMetrics().density;
-        getWindow().setStatusBarColor(PAPER);
-        getWindow().setNavigationBarColor(PAPER);
-        getWindow().getDecorView().setSystemUiVisibility(
-                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         showLocked();
         unlock();
     }
+
+    @Override void fill() {}                              // what it shows depends on who's there, see newPage
 
     @Override protected void onStop() {
         super.onStop();
@@ -147,31 +133,16 @@ public class VoiceActivity extends Activity {
         newPage("Voice lock");
         if (!note.isEmpty()) add(text(note, 16, INK, true), 12);
 
-        Switch on = new Switch(this);
-        on.setText("Only these voices can use Talkpoint");
-        on.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
-        on.setTextColor(INK);
-        on.setTypeface(Letters.page(this, 17, false));
-        on.setMinHeight(px(48));
+        Switch on = toggle("Only these voices can use Talkpoint", VoiceLock.isOn(this), c -> { VoiceLock.setOn(this, c); note = ""; showPeople(); });
         on.setEnabled(!people.isEmpty());
-        on.setChecked(VoiceLock.isOn(this));
-        on.setOnCheckedChangeListener((CompoundButton b, boolean c) -> { VoiceLock.setOn(this, c); note = ""; showPeople(); });
         add(on, 16);
         add(text(people.isEmpty() ? "Add a voice first."
                 : VoiceLock.isOn(this) ? "On. Everyone else, and the TV, is ignored."
                 : "Off. Talkpoint obeys any voice.", 15, GRAPHITE, false), 4);
 
-        add(text("Voices", 22, INK, true), 32);
+        heading("Voices", "Voices");
         for (VoiceLock.Person p : people) {
-            LinearLayout r = new LinearLayout(this);
-            r.setGravity(Gravity.CENTER_VERTICAL);
-            r.setPadding(px(16), px(8), px(8), px(8));
-            GradientDrawable bg = new GradientDrawable();
-            bg.setColor(MIST);
-            bg.setCornerRadius(px(12));
-            r.setBackground(bg);
-            r.addView(text(p.name, 18, INK, true), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-            View del = button("Remove", false, v -> new AlertDialog.Builder(this)
+            add(row(p.name, "", "Remove", v -> new AlertDialog.Builder(this)
                     .setMessage("Remove " + p.name + "'s voice? Talkpoint will stop obeying it."
                             + (people.size() == 1 ? " It's the only one, so the voice lock turns off." : ""))
                     .setPositiveButton("Remove", (d, w) -> {
@@ -179,26 +150,23 @@ public class VoiceActivity extends Activity {
                         catch (java.io.IOException e) { note = "Couldn't remove it: " + e.getMessage(); }
                         showPeople();
                     })
-                    .setNegativeButton("Keep", null).show());
-            del.setContentDescription("Remove " + p.name);
-            r.addView(del);
-            add(r, 12);
+                    .setNegativeButton("Keep", null).show()), 12);
         }
         add(button("Add a voice", true, v -> askName()), 16);
 
         if (people.isEmpty()) return;
-        add(text("Test", 22, INK, true), 32);
+        heading("Test", "Test");
         add(text("Say any command and see who Talkpoint thinks it is. Try other people too.", 15, GRAPHITE, false), 4);
         add(button("Test a voice", false, v -> test()), 12);
 
-        add(text("Tune for this room", 22, INK, true), 32);
+        heading("Tune for this room", "Tune for this room");
         float moved = VoiceLock.tuned(this);
         add(text("For a noisy place like a classroom. First stay quiet while others talk, then say three short commands."
                 + (moved == 0 ? "" : " Now " + Math.round(Math.abs(moved) * 100) + (moved > 0 ? " stricter" : " easier") + " than usual."), 15, GRAPHITE, false), 4);
         add(button("Tune now", false, v -> tuneRoom()), 12);
         if (moved != 0) add(button("Back to the usual level", false, v -> { VoiceLock.setTuned(this, 0); note = "Back to the usual level."; showPeople(); }), 12);
 
-        add(text("How strict", 22, INK, true), 32);
+        heading("How strict", "How strict");
         RadioGroup g = new RadioGroup(this);
         String[] names = { "Easier: rarely ignores you, others may get through",
                 "Normal", "Strict: others rarely get through, you may need to repeat" };
@@ -208,6 +176,8 @@ public class VoiceActivity extends Activity {
             rb.setText(names[i]);
             rb.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
             rb.setTextColor(INK);
+            rb.setTypeface(Letters.page(this, 17, false));
+            rb.setButtonTintList(android.content.res.ColorStateList.valueOf(INK));
             rb.setMinHeight(px(48));
             g.addView(rb);
         }
@@ -216,7 +186,7 @@ public class VoiceActivity extends Activity {
         add(g, 4);
         List<String> log = VoiceLock.log(this, 12);
         if (!log.isEmpty()) {
-            add(text("Recent checks", 22, INK, true), 32);
+            heading("Recent checks", "Recent checks");
             add(text("Scores only. No sound or words are kept.", 15, GRAPHITE, false), 4);
             add(text(String.join("\n", log), 15, INK, false), 8);
             add(button("Clear the list", false, v -> { VoiceLock.clearLog(this); showPeople(); }), 12);
@@ -232,13 +202,11 @@ public class VoiceActivity extends Activity {
         }
         newPage("Add a voice");
         add(text("Whose voice is it?", 18, INK, true), 20);
-        EditText name = new EditText(this);
+        EditText name = field(new EditText(this), 20);
         name.setHint("Name");
-        name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
-        name.setTextColor(INK);
         name.setSingleLine(true);
         name.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
-        add(name, 4);
+        add(name, 10);
         add(text("They will read " + LINES.length + " short lines aloud, 4 seconds each. Do it somewhere quiet, "
                 + "holding the phone the way it's normally used, in a normal voice.", 16, GRAPHITE, false), 16);
         add(button("Start", true, v -> {
@@ -430,56 +398,18 @@ public class VoiceActivity extends Activity {
 
     // ------------------------------------------------------------------ building blocks
 
-    private int px(float v) { return Math.round(v * dp); }
-
     private void newPage(String title) {
-        ScrollView s = new ScrollView(this);
-        s.setBackgroundColor(PAPER);
-        s.setFitsSystemWindows(true);
-        page = new LinearLayout(this);
-        page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(px(24), px(28), px(24), px(48));
-        page.addView(text(title, 28, INK, true));
-        s.addView(page);
-        setContentView(s);
-    }
-
-    private TextView text(String s, float sp, int color, boolean bold) {
-        TextView t = new TextView(this);
-        t.setText(s);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
-        t.setTextColor(color);
-        t.setTypeface(Letters.page(this, sp, bold));
-        t.setLineSpacing(0, 1.25f);
-        return t;
+        blank();
+        title(title);
+        setContentView(scroll);
     }
 
     private ProgressBar bar() {
         ProgressBar b = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         b.setMax(1000);
+        b.setProgressTintList(android.content.res.ColorStateList.valueOf(INK));
         add(b, 12);
         return b;
     }
 
-    private View button(String label, boolean filled, View.OnClickListener go) {
-        TextView b = text(label, 17, filled ? PAPER : INK, true);
-        b.setGravity(Gravity.CENTER);
-        b.setMinHeight(px(52));
-        b.setPadding(px(24), 0, px(24), 0);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(px(26));
-        if (filled) bg.setColor(INK); else { bg.setColor(PAPER); bg.setStroke(px(1.5f), INK); }
-        b.setBackground(bg);
-        b.setClickable(true);
-        b.setFocusable(true);
-        b.setOnClickListener(go);
-        return b;
-    }
-
-    private void add(View v, int topDp) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = px(topDp);
-        page.addView(v, lp);
-    }
 }

@@ -4,6 +4,9 @@ import android.annotation.SuppressLint;
 import android.media.AudioFormat;
 import android.media.AudioRecord;
 import android.media.MediaRecorder;
+import android.media.audiofx.AcousticEchoCanceler;
+import android.media.audiofx.NoiseSuppressor;
+import android.os.Build;
 import android.os.Process;
 import android.os.SystemClock;
 import android.util.Log;
@@ -73,7 +76,7 @@ final class VoiceTap implements OwnMic.Sound {
     synchronized void ease(int steps) { ease = steps; if (start != null) start.ease(steps); }
 
     synchronized void turnUp(boolean on) {
-        if (on && louder == null) { louder = new Louder(); if (loud == null) loud = new short[ring.length]; }
+        if (on && louder == null) { louder = callNow ? new Louder().atMost(CALL_MOST) : new Louder(); if (loud == null) loud = new short[ring.length]; }
         else if (!on) louder = null;
     }
 
@@ -98,7 +101,7 @@ final class VoiceTap implements OwnMic.Sound {
 
     @Override public synchronized long position(long at) {
         if (written == 0) return 0;
-        return Math.max(0, Math.min(written, written - (writtenAt - at) * RATE / 1000));
+        return Math.max(0, Math.min(written + 4L * RATE, written - (writtenAt - at) * RATE / 1000));       // a moment that's still to come counts too: nothing before it is given away
     }
 
     @Override public synchronized int read(long[] at, byte[] out) throws InterruptedException {
@@ -113,45 +116,130 @@ final class VoiceTap implements OwnMic.Sound {
 
     boolean running() { return current != null; }
 
+    // [feature: media filter] The microphone the way a phone call uses it: what the phone's own speaker plays is taken out of it.
+    private static final double CALL_MOST = 4;          // so much is it turned up at most, or what's left of a song would be heard again
+    private static final long CALL_DEAF = 2500;         // nothing at all from the beginning on, for so long: it doesn't work here. Later on, nothing is what's left of a song
+    private volatile boolean callWanted, callNow;
+    private volatile Runnable callFails;
+    private Louder plain;                               // what the plain microphone had learned
+
+    // Only the echo taken out, not the noise, or recorded three times as fine: neither kept more of his voice (his phone, 27 December, four ways, 16 commands).
+    /** From now on with the microphone of a call, or with the plain one again. fails: called when the first can't be opened or gives nothing. */
+    synchronized void call(boolean on, Runnable fails) { callFails = fails; callWanted = on; }
+    boolean callNow() { return callNow && current != null; }
+
+    /** How loud it was between two moments (uptimeMillis), in decibels below the loudest there can be. -100: nothing at all. */
+    synchronized double loudness(long from, long to) {
+        float[] x = between(from, to);
+        double sum = 0;
+        for (float v : x) sum += v * v;
+        return x.length == 0 || sum == 0 ? -100 : Math.max(-100, 10 * Math.log10(sum / x.length));
+    }
+
     @SuppressLint("MissingPermission")   // callers check RECORD_AUDIO first
-    synchronized boolean start() {
-        if (current != null) return true;
+    private static AudioRecord open(boolean call) {
+        int min = Math.max(AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT), RATE), source = call ? MediaRecorder.AudioSource.VOICE_COMMUNICATION : MediaRecorder.AudioSource.VOICE_RECOGNITION;
         AudioRecord r = null;
         try {
-            int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
-            r = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT, Math.max(min, RATE));
+            // An app that records a voice message or a video meanwhile isn't cut off by it.
+            if (call && Build.VERSION.SDK_INT >= 30) r = new AudioRecord.Builder().setAudioSource(source).setPrivacySensitive(false).setBufferSizeInBytes(min)
+                    .setAudioFormat(new AudioFormat.Builder().setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_IN_MONO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build()).build();
+            else r = new AudioRecord(source, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, min);
             if (r.getState() != AudioRecord.STATE_INITIALIZED) throw new IllegalStateException("not initialized");
             r.startRecording();
+            return r;
         } catch (RuntimeException e) {
+            if (r != null) r.release();
+            throw e;
+        }
+    }
+
+    synchronized boolean start() {
+        if (current != null) return true;
+        final AudioRecord rec;
+        final boolean call = callWanted;
+        try { rec = open(call); }
+        catch (RuntimeException e) {
             problem = e.toString();
             Log.w(TalkService.TAG, "voice tap failed: " + e);
-            if (r != null) r.release();
+            if (call) failed("couldn't be opened, " + e);
             return false;
         }
         problem = "";
         written = 0;
         if (start != null) anew();                  // [feature: rests in silence] what was heard before the microphone went off is long ago
-        current = r;
-        final AudioRecord rec = r;
-        new Thread(() -> read(rec), "talkpoint-voicetap").start();
+        final Object me = new Object();
+        current = me;
+        new Thread(() -> read(me, rec, call), "talkpoint-voicetap").start();
         return true;
     }
 
+    private void failed(String why) {
+        callWanted = false;
+        Log.i(TalkService.TAG, "media filter: the call microphone " + why);
+        Runnable f = callFails;
+        if (f != null) f.run();
+    }
+
+    /** Takes the echo out where the phone can do that. It's on by itself on most phones, but not on all. */
+    private static android.media.audiofx.AudioEffect[] effects(AudioRecord r) {
+        android.media.audiofx.AudioEffect[] e = {null, null};
+        try { if (AcousticEchoCanceler.isAvailable() && (e[0] = AcousticEchoCanceler.create(r.getAudioSessionId())) != null) e[0].setEnabled(true); } catch (RuntimeException ignored) {}
+        try { if (NoiseSuppressor.isAvailable() && (e[1] = NoiseSuppressor.create(r.getAudioSessionId())) != null) e[1].setEnabled(true); } catch (RuntimeException ignored) {}
+        Log.i(TalkService.TAG, "media filter: call microphone, echo " + (e[0] == null ? "not offered" : e[0].getEnabled() ? "taken out" : "stays") + ", noise " + (e[1] == null ? "not offered" : e[1].getEnabled() ? "taken out" : "stays"));
+        return e;
+    }
+
+    /** The other microphone is on: what was learned about the room and the voice with the first one doesn't count for it, but it's kept for later. */
+    private synchronized void changed(boolean call) {
+        if (call == callNow) return;
+        callNow = call;
+        if (louder != null && call) { plain = louder; louder = new Louder().atMost(CALL_MOST); }
+        else if (louder != null) louder = plain == null ? new Louder() : plain;
+        if (!call) plain = null;
+        if (start != null) anew();                  // [feature: rests in silence]
+    }
+
     /** Reads until stopped. Only this thread releases the recording, so it is never freed mid-read. */
-    private void read(AudioRecord r) {
+    private void read(Object me, AudioRecord r, boolean call) {
         Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO);
         short[] buf = new short[RATE / 20];      // 50 ms
         short[] up = new short[buf.length];
-        while (current == r) {
+        android.media.audiofx.AudioEffect[] fx = call ? effects(r) : null;                  // [feature: media filter]
+        long heard = SystemClock.uptimeMillis();                                            // [feature: media filter] 0: it gave something
+        changed(call);                                                                      // [feature: media filter]
+        while (current == me) {
+            if (callWanted != call) {                                                       // [feature: media filter]
+                boolean to = callWanted;
+                close(r, fx);
+                try { r = open(to); }
+                catch (RuntimeException e) {
+                    r = null;
+                    if (to) { failed("couldn't be opened, " + e); try { r = open(false); to = false; } catch (RuntimeException again) { e = again; } }
+                    if (r == null) { problem = e.toString(); Log.w(TalkService.TAG, "voice tap failed: " + e); break; }
+                }
+                call = to;
+                fx = call ? effects(r) : null;
+                heard = SystemClock.uptimeMillis();
+                changed(call);
+            }
             int n = r.read(buf, 0, buf.length);
             if (n < 0) { problem = "microphone error " + n; break; }
-            if (!take(r, buf, n, up)) break;
+            if (call) {                                                                     // [feature: media filter]
+                for (int i = 0; i < n && heard > 0; i++) if (buf[i] != 0) heard = 0;
+                if (heard > 0 && SystemClock.uptimeMillis() - heard > CALL_DEAF) failed("gives nothing");
+            }
+            if (!take(me, buf, n, up)) break;
             Runnable w = woken();                    // [feature: rests in silence]
             if (w != null) w.run();
             clicked(buf, n);
         }
-        synchronized (this) { if (current == r) current = null; notifyAll(); }
+        synchronized (this) { if (current == me) current = null; notifyAll(); }
+        if (r != null) close(r, fx);
+    }
+
+    private static void close(AudioRecord r, android.media.audiofx.AudioEffect[] fx) {
+        if (fx != null) for (android.media.audiofx.AudioEffect e : fx) if (e != null) try { e.release(); } catch (RuntimeException ignored) {}
         try { r.stop(); } catch (RuntimeException ignored) {}
         r.release();
     }
@@ -178,7 +266,7 @@ final class VoiceTap implements OwnMic.Sound {
         }
         written += n;
         writtenAt = SystemClock.uptimeMillis();
-        if (start != null) rings = start.feed(buf, n) | start.dead();           // [feature: rests in silence]
+        if (start != null) rings = start.feed(buf, n) | start.dead() & !callNow;           // [feature: rests in silence] the microphone of a call gives nothing at all while only the speaker sounds
         notifyAll();
         return true;
     }

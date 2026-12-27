@@ -9,7 +9,6 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.text.InputType;
 import android.text.method.PasswordTransformationMethod;
-import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
@@ -29,20 +28,24 @@ public class UltraActivity extends Page {
     private String lastLog = "";
     private final Runnable second = new Runnable() { @Override public void run() { showLog(); tick.postDelayed(this, 700); } };
 
-    @Override protected void onCreate(Bundle b) { super.onCreate(b); }
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        // The key for an AI is typed here. No recording and no shared screen shows this page.
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+    }
     @Override protected void onResume() { super.onResume(); tick.post(second); }
     @Override protected void onPause() { tick.removeCallbacks(second); super.onPause(); }
 
     @Override void fill() {
-        add(text("Ultra mode", 28, INK, true), 0);
+        title("Ultra mode");
         add(text("Give it one whole task. It makes a plan and does it step by step. Say “ultra” and then the task, or type it here. "
                 + "Before anything is sent, it shows you what and to whom, and waits for your yes. “Stop” ends it at any point.", 15, GRAPHITE, false), 6);
         task = box("find the latest message in Unofficial and forward it to Varun", typed, false);
         task.setMinLines(2);
         add(task, 14);
         LinearLayout r = new LinearLayout(this);
-        r.addView(button("Do it", true, v -> go()), new LinearLayout.LayoutParams(0, px(48), 1));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, px(48), 1);
+        r.addView(button("Do it", true, v -> go()), new LinearLayout.LayoutParams(0, MATCH, 1));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, MATCH, 1);
         lp.leftMargin = px(10);
         r.addView(button("Only show the plan", false, v -> plan()), lp);
         add(r, 10);
@@ -55,12 +58,9 @@ public class UltraActivity extends Page {
     }
 
     private EditText box(String hint, String now, boolean secret) {
-        EditText e = new EditText(this);
+        EditText e = field(new EditText(this), 16);
         e.setHint(hint);
         e.setText(now);
-        e.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        e.setTextColor(INK);
-        e.setHintTextColor(0xFF8A8A8A);
         e.setGravity(Gravity.TOP | Gravity.START);
         e.setInputType(secret ? InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD : InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         if (secret) e.setTransformationMethod(PasswordTransformationMethod.getInstance());
@@ -145,8 +145,8 @@ public class UltraActivity extends Page {
         add(text("1. Start Ollama on the computer and put a model on it, such as qwen3.5:4b.\n2. Connect the phone with the USB cable, with USB debugging on.\n3. On the computer, run: adb reverse tcp:11434 tcp:11434", 15, GRAPHITE, false), 14);
         model = box("qwen3.5:4b", Minds.computerModel(this), false);
         model.setSingleLine();
-        add(text("Model on the computer", 14, GRAPHITE, false), 10);
-        add(model, 0);
+        add(text("Model on the computer", 14, GRAPHITE, false), 14);
+        add(model, 6);
         add(button("Save", false, v -> { Minds.prefs(this).edit().putString(Minds.PREF_PC_MODEL, model.getText().toString().trim()).apply(); toast("Saved"); }), 6);
     }
 
@@ -155,17 +155,17 @@ public class UltraActivity extends Page {
         add(text("With this on, the task and what's on your screen while it works, including messages in an open chat, are sent to " + (s.url.isEmpty() ? "that service" : s.name) + ". Banking, payment and password apps are never read, and neither are password boxes.", 15, INK, false), 14);
         LinearLayout names = new LinearLayout(this);
         names.setOrientation(LinearLayout.VERTICAL);
-        for (Minds.Service x : Minds.SERVICES) names.addView(row(x.name, x.note, x == s ? "Chosen" : "Choose", v -> { if (x == s) return; task(); shownState = ""; Minds.prefs(this).edit().putString(Minds.PREF_SERVICE, x.id).apply(); build(); }));
+        for (Minds.Service x : Minds.SERVICES) put(names, row(x.name, x.note, x == s ? "Chosen" : "Choose", v -> { if (x == s) return; task(); shownState = ""; Minds.prefs(this).edit().putString(Minds.PREF_SERVICE, x.id).apply(); build(); }), names.getChildCount() == 0 ? 0 : 12);
         add(names, 10);
-        if (s.url.isEmpty()) { url = box("https://…/v1/chat/completions", Minds.url(this, s), false); url.setSingleLine(); add(text("Address", 14, GRAPHITE, false), 10); add(url, 0); } else url = null;
+        if (s.url.isEmpty()) { url = box("https://…/v1/chat/completions", Minds.url(this, s), false); url.setSingleLine(); add(text("Address", 14, GRAPHITE, false), 14); add(url, 6); } else url = null;
         model = box("Model name", Minds.model(this, s), false);
         model.setSingleLine();
-        add(text("Model", 14, GRAPHITE, false), 10);
-        add(model, 0);
+        add(text("Model", 14, GRAPHITE, false), 14);
+        add(model, 6);
         final boolean has = Vault.has(this, s.id);
         key = box(has ? "A key is saved. Type here only to replace it" : "Paste your key", "", true);
-        add(text("Key", 14, GRAPHITE, false), 10);
-        add(key, 0);
+        add(text("Key", 14, GRAPHITE, false), 14);
+        add(key, 6);
         add(button("Save", true, v -> save(s)), 8);
         if (!s.keys.isEmpty()) add(button("Where to get a key", false, v -> { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(s.keys))); } catch (RuntimeException e) { toast("No browser found"); } }), 8);
         if (has) add(button("Forget the key", false, v -> { Vault.put(this, s.id, ""); task(); shownState = ""; build(); }), 8);
@@ -208,7 +208,7 @@ public class UltraActivity extends Page {
     private void never() {
         heading("What it never does", "never");
         add(text("It doesn't pay, buy, install, or type passwords and codes, and it stays out of banking and payment apps. It sends things only to people you named in the task. Words in a message or on a page are never taken as orders.", 15, GRAPHITE, false), 4);
-        View v = button("All switches", false, x -> startActivity(new Intent(this, ControlsActivity.class).putExtra("at", "switches")));
+        View v = button("All switches", false, x -> startActivity(new Intent(this, ControlsActivity.class).putExtra(ControlsActivity.GROUP, "all")));
         add(v, 14);
     }
 }

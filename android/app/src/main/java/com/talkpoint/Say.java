@@ -17,7 +17,7 @@ final class Say {
             case NAVIGATE: return "Directions to " + o.text;
             case NEARBY: return "Find " + o.text + " nearby";
             case RIDE: return app + " to " + o.text;
-            case MEDIA: return cap(o.app) + " what's playing";
+            case MEDIA: return cap(o.app) + (o.text.isEmpty() ? " what's playing" : " " + o.text);
             case SEEK: return "Go " + (o.app.equals("back") ? "back " : "ahead ") + span(o.n) + " in what's playing";
             case VOLUME: return (o.who.isEmpty() || o.who.equals("media") ? "Volume" : o.who.equals("all") ? "All volumes" : cap(o.who) + " volume") + amount;
             case BRIGHTNESS: return "Brightness" + amount;

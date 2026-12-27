@@ -140,7 +140,7 @@ final class Agent {
                 case "tap": case "hold": {
                     if (it == null) { bad++; log.add("(there is no number " + n + " on the screen)"); break; }
                     String what = it.label.isEmpty() ? it.what + " " + n : "\"" + cut(it.label, 40) + "\"";
-                    Guard.Say g = act.equals("hold") ? Guard.Say.GO : Guard.press(it.label, it.id);
+                    Guard.Say g = act.equals("hold") ? Guard.Say.GO : Guard.chosen(it.label, it.id);
                     if (g == Guard.Say.NEVER) return new End(false, "I stop before “" + cut(it.label, 40) + "”. That's for you to do", step - 1);
                     if (g == Guard.Say.ASK) {
                         String d = context(v);

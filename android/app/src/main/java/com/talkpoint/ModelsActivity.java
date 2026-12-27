@@ -16,7 +16,6 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -48,7 +47,7 @@ public class ModelsActivity extends Page {
 
     @Override void fill() {
         waiting.clear();
-        add(text("AI model", 28, INK, true), 0);
+        title("AI model");
         add(text("Most commands never need the AI. It's only asked when no rule fits, and then it picks one of Talkpoint's own actions. "
                 + "You can use any model in the .litertlm format, the one Google's Edge Gallery uses.", 15, GRAPHITE, false), 8);
         state = text("", 16, INK, true);
@@ -233,6 +232,7 @@ public class ModelsActivity extends Page {
             } catch (IOException | RuntimeException e) { say = "Couldn't copy it: " + e.getMessage(); }
             if (say == null && !Models.real(part)) say = "That file isn't a working model. The download may be incomplete";
             if (say == null && !part.renameTo(to)) say = "Couldn't save it";
+            if (say == null) Models.byHand(this, to);
             if (say != null) part.delete();
             final String s = say == null ? "Copied. You can delete the original to save space" : say;
             runOnUiThread(() -> { busy = ""; toast(s); look(); });

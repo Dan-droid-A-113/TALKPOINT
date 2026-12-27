@@ -31,7 +31,7 @@ final class Fuzzy {
             case "ate": return 8;
         }
         String[] w = t.split(" ");
-        if (w.length > 2) return -1;
+        if (w.length == 0 || w.length > 2) return -1;
         int tens = -1;
         for (int i = 2; i < TENS.length; i++) if (TENS[i].equals(w[0])) tens = i * 10;
         if (tens > 0) {
@@ -45,6 +45,7 @@ final class Fuzzy {
 
     /** 0..1: how well a spoken name matches a label on screen. */
     static double score(String spoken, String label) {
+        if (label != null && label.length() > 1000) label = label.substring(0, 1000);             // a page can have whole books in one piece
         String q = normalize(spoken), l = normalize(label);
         if (q.isEmpty() || l.isEmpty()) return 0;
         if (q.equals(l)) return 1.0;

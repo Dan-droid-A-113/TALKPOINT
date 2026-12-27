@@ -55,7 +55,9 @@ final class WebTap {
     /** A headline, or words that take more than one line: its box is bigger than it is. */
     private static boolean words(AccessibilityNodeInfo n, float dp) {
         String r = role(n);
-        if (!r.equals("link") && !r.equals("heading") && !r.equals("staticText") || n.getText() == null || n.getExtras().containsKey(SAYS + "hasImage")) return false;
+        if (!r.equals("link") && !r.equals("heading") && !r.equals("staticText") || n.getExtras().containsKey(SAYS + "hasImage")) return false;
+        // Newer ones give the words of a link as its description. If that's another name for a picture or a card, the first places tried are in it as well.
+        if (n.getText() == null && (!r.equals("link") || n.getContentDescription() == null)) return false;
         int[] all = whole(n);
         if (!r.equals("heading") && !WebSpot.lines(all[3] - all[1], dp)) return false;
         for (int i = 0, k = n.getChildCount(); i < k; i++) { AccessibilityNodeInfo c = n.getChild(i); if (c != null && !role(c).equals("staticText") && !role(c).equals("inlineTextBox")) return false; }

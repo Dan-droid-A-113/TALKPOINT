@@ -131,6 +131,7 @@ final class RecordMode {
         Scene c = new Scene(scr.width(), scr.height());
         c.front = front();
         int[] budget = {4000};
+        sceneEnds = SystemClock.uptimeMillis() + 1500;                    // on a page with thousands of things only the first ones are kept, or every touch would wait for it
         int win = 0;
         for (AccessibilityWindowInfo w : s.getWindows()) {
             if (w.getType() == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) continue;
@@ -146,8 +147,11 @@ final class RecordMode {
         return c;
     }
 
+    private long sceneEnds;
+
     private void add(Scene c, AccessibilityNodeInfo n, int up, int win, Rect scr, int deep, int[] budget) {
         if (n == null || deep > 60 || budget[0]-- <= 0 || up >= 0 && !n.isVisibleToUser()) return;
+        if ((budget[0] & 15) == 0 && SystemClock.uptimeMillis() > sceneEnds) { budget[0] = 0; return; }
         Rect b = new Rect();
         n.getBoundsInScreen(b);
         int me = up;
@@ -156,7 +160,7 @@ final class RecordMode {
             fill(t, n, b);
             me = t.at;
         }
-        for (int i = 0; i < n.getChildCount(); i++) add(c, n.getChild(i), me, win, scr, deep + 1, budget);
+        for (int i = 0, all = n.getChildCount(); i < all && budget[0] > 0; i++) add(c, n.getChild(i), me, win, scr, deep + 1, budget);
     }
 
     private void fill(Scene.Thing t, AccessibilityNodeInfo n, Rect b) {
@@ -186,7 +190,7 @@ final class RecordMode {
         }
     }
 
-    private static String str(CharSequence c) { return c == null ? "" : c.toString(); }
+    private static String str(CharSequence c) { return c == null ? "" : c.length() > 20_000 ? c.subSequence(0, 20_000).toString() : c.toString(); }
 
     /** Without the marks at both ends that nobody sees. WhatsApp puts one in front of what's typed into its search. */
     private static String seen(String s) { return s.replaceAll("^[\\u200B\\u200E\\u200F\\u2060\\uFEFF]+|[\\u200B\\u200E\\u200F\\u2060\\uFEFF]+$", ""); }

@@ -71,6 +71,7 @@ silence everything.
 | `select the last 5 messages`, `select the latest 3 photos`, `select the videos`, `two more`, `forward them to Dad` | Selects them one by one, and asks before anything is sent or deleted |
 | `look at the screen` | Says what's there and puts numbers on it, also on what Android doesn't list |
 | `pair the TV`, `pair the fan`, then `TV volume up 5`, `channel 205`, `turn off the TV`, `fan speed 3` | On phones with an infrared light: the phone is the remote |
+| `pair my laptop` once, then `open WhatsApp on my laptop`, `laptop, open Spotify`, `volume up on my laptop` | The laptop does it. This needs the folder [`link`](../link/README.md) on the laptop |
 | `answer call`, `hang up`, `volume up`, `lock phone`, `take screenshot` | Phone |
 | `help`, `go to sleep`, `wake up`, `cancel` | Listening |
 | `record action`, do it once, `stop recording and call it the usual` | Remembers what you did, step by step |
@@ -97,12 +98,19 @@ silence everything.
   they can be seen, so `tap submit` works without scrolling there first.
 - `WebTap.java`: what's in a web page is touched like with a finger. Android's
   own click isn't always noticed there.
+- `MediaFilter.java`: while something plays on the phone's own speaker, Talkpoint
+  listens like in a phone call, where that sound is taken out of the microphone.
 - `Locked.java`: while the phone is locked, only harmless commands work.
 - `RecordMode.java`: records what you do and does it again. It remembers what a
   button is called and what's around it, not where it was, so it finds it again
   when the page has changed (`Scene.java`, `Replay.java`).
 - `RemoteControl.java`: the infrared light. `assets/remotes.txt` has the codes
   of 65 TVs and 29 fans.
+- `Where.java`: which device a sentence is for, this phone or a paired laptop.
+  `Laptop.java` asks the laptop, over the cable or encrypted over Wi-Fi.
+- `ControlsActivity.java`: the page that opens with the icon, as tiles on the
+  grid of a home screen. `Page.java` has the pieces all pages are made of, and
+  `Look.java` the colours and what's drawn.
 - What comes from others, and under which licence, is in
   `app/src/main/assets/licences.txt`.
 

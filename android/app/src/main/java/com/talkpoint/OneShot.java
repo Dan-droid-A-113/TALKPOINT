@@ -196,8 +196,12 @@ final class OneShot {
     /** Contacts, apps or shortcuts changed, so the same words may mean something else now. */
     static void forget() { seen = null; }
 
+    /** Nobody says this much in one go. A lecture or a film without a pause must not make the phone stand still. */
+    static final int LONGEST = 1500;
+    private static final int MOST_ANDS = 30;
+
     private static OneShot parse(String raw, World w, boolean outer) {
-        if (raw == null) return null;
+        if (raw == null || raw.length() > LONGEST) return null;
         String s = raw.trim().replace('’', '\'').replaceAll("\\s+", " ").replaceAll("[.!?]+$", "");
         String s1 = verbFixed(POLITE.matcher(s).replaceFirst("").trim(), w);
         if (s1.isEmpty()) return null;
@@ -457,6 +461,14 @@ final class OneShot {
             o.on = "clear".equals(m.group(3) != null ? m.group(3) : m.group(4)) != ("off".equals(m.group(1)) || "disable".equals(m.group(2)));
             return o;
         }
+        // [feature: media filter] "Turn off the media filter", "stop listening to the music"
+        if ((m = p("^(?:(?:turn|switch) (on|off) |(enable|use|start) |(disable|stop) )(?:the |my |your )?(?:media|music|echo|sound|reels?) (?:filter|filtering)(?: feature| switch)?$").matcher(t)).matches()
+                || (m = p("^(on|off|)(enable|)(disable|)stop (?:listening|reacting) to (?:the |my |any )?(?:music|media|reels?|videos?|songs?|lyrics|captions)$").matcher(t)).matches()) {
+            o = new OneShot(Kind.FEATURE);
+            o.text = "media filter";
+            o.on = !"off".equals(m.group(1)) && !"disable".equals(m.group(3)) && !"stop".equals(m.group(3));
+            return o;
+        }
         if ((m = p("^(?:(turn|switch) (on|off)|(enable|disable)) (?:the |my )?(.+?) (?:feature|switch)$").matcher(t)).matches()) {
             o = new OneShot(Kind.FEATURE);
             o.text = m.group(4);
@@ -578,7 +590,12 @@ final class OneShot {
             o.app = "volume";
             return o;
         }
-        if (!is(t, ".*\\b(volumes?|louder|quieter|softer|mute|unmute|silence|loud|awaaz)\\b.*")) return null;
+        if (!is(t, ".*\\b(volumes?|louder|quieter|softer|mute|unmute|silence|loud|awaaz)\\b.*")) {
+            // "ringtone down by 10%", "set the alarm to 80 percent": the word volume is left out.
+            Matcher q = p("^((?:increase|decrease|reduce|raise|lower|set|put|turn (?:up|down)) )?(?:the |my )?(ring ?tones?|ringer|media|alarms?|notifications?)((?: (?:up|down))?(?: (?:by|to|at))? \\d{1,3}(?: percent)?| up| down)$").matcher(t);
+            if (!q.matches() || q.group(3).matches(".*\\d.*") && !s.contains("%") && !t.contains("percent")) return null;
+            t = (q.group(1) == null ? "" : q.group(1)) + q.group(2) + " volume" + q.group(3);
+        }
         Matcher m = p("\\b(?:(?:of|for|on) )?(?:the |my |your )?" + STREAM + "(?:'s)?(?: of (?:the |my )?(?:phone|volumes?))?(?=$| )").matcher(t);
         if (!m.find()) return null;
         String w = m.group(1), who = w.startsWith("alarm") ? "alarm" : w.startsWith("notif") ? "notification" : w.startsWith("ring") ? "ringtone"
@@ -733,8 +750,14 @@ final class OneShot {
         String key = is(t, "pause|pause it|(?:pause|stop)" + media + "|gaana band karo|music band karo") ? "pause"
                 : is(t, "(?:play|resume|unpause|continue)" + media + "|unpause|resume playing|gaana chalao|music chalao") ? "play"
                 : is(t, "(?:next|skip|play the next|play next|skip to the next)(?: this| the)?(?: (?:song|track|video|one|episode))|skip|agla gaana(?: chalao)?") ? "next"
-                : is(t, "(?:previous|last|play the previous|play the last)(?: (?:song|track|video|episode))|pichla gaana(?: chalao)?") ? "previous" : null;
+                : is(t, "(?:previous|last|play the previous|play the last)(?: (?:song|track|video|episode))|(?:the )?previous one|pichla gaana(?: chalao)?") ? "previous" : null;
         if (key != null) { o = new OneShot(Kind.MEDIA); o.app = key; return o; }
+        // [feature: media filter] There the next one comes with a swipe. "Reel" is mostly heard as "real".
+        String reel = "(?:reels?|real|rail|riel|wheel|shorts?|clip)", way = is(t, "(?:(?:(?:go|swipe|scroll|move) to |show me |show |play )?(?:the )?next|another|skip(?: this| the| to the next)?) " + reel) ? "next"
+                : is(t, "(?:(?:(?:go|go back|swipe|scroll|move) to |show me |show |play )?(?:the )?(?:previous|last)|go back (?:one|a)) " + reel) ? "previous" : null;
+        if (way != null) { o = new OneShot(Kind.MEDIA); o.app = way; o.text = "reel"; return o; }
+        String it = is(t, "(?:pause|stop|freeze) (?:the |this |my )?" + reel) ? "pause" : is(t, "(?:resume|unpause|continue) (?:the |this |my )?" + reel + "|play (?:the |this )" + reel) ? "play" : null;
+        if (it != null) { o = new OneShot(Kind.MEDIA); o.app = it; return o; }
         if ((o = seek(t)) != null) return o;
         // Volume and ringing
         if ((o = volumeStep(t, s)) != null) return o;
@@ -899,7 +922,8 @@ final class OneShot {
     private static OneShot steps(String s, World w) {
         String[] parts = STRONG.split(s);
         boolean and = AND.matcher(s).find();
-        if (parts.length < 2 && !and) return null;
+        if (parts.length < 2 && !and || parts.length > MOST_ANDS) return null;
+        if (and) { Matcher m = AND.matcher(s); int n = 0; while (m.find()) if (++n > MOST_ANDS) return null; }
         OneShot o = new OneShot(Kind.STEPS);
         for (String part : parts) {
             String x = part.trim();
@@ -1074,6 +1098,8 @@ final class OneShot {
         return o != null && o.kind == Kind.CHAT && is(t, "(send |write )?(a )?(text|message|msg|sms|whatsapp)( message)?( to)? .*");
     }
 
+    /** "Talkpoint" as it's heard. Not "point talks": lecturers say that. */
+    private static final Pattern WAKE3 = p("(?:point|pointe) (?:talk|tok|toc|tock|talc|tack|tak|taak|dock|doc|dog)|(?:pointed|pointer|poin) talk");
     private static final Pattern WAKE2 = p("(?:talk|top|chalk|tock|torque|dog|doc|dock|tok|toc|talks|tack|tak|taak) ?(?:point|points|pointe|paint|pint|joint)");
 
     /**
@@ -1086,10 +1112,22 @@ final class OneShot {
         for (int i = 0; i < w.length; i++) {
             String a = Fuzzy.normalize(w[i]).replace(" ", "");
             if (a.length() >= 7 && Fuzzy.ratio(a, "talkpoint") >= 0.77 || WAKE2.matcher(a).matches() && a.length() >= 7) from = i + 1;
-            else if (i + 1 < w.length && WAKE2.matcher(a + " " + Fuzzy.normalize(w[i + 1])).matches()) { from = i + 2; i++; }
+            else if (a.length() >= 7 && Fuzzy.ratio(a, "pointtalk") >= 0.77) from = i + 1;
+            else if (i + 1 < w.length && (WAKE2.matcher(a + " " + Fuzzy.normalize(w[i + 1])).matches() || WAKE3.matcher(a + " " + Fuzzy.normalize(w[i + 1])).matches())) { from = i + 2; i++; }
         }
         if (from < 0) return null;
         return String.join(" ", Arrays.copyOfRange(w, from, w.length)).replaceFirst("^[,.:;!? ]+", "").trim();
+    }
+
+    /** What was said before "Talkpoint" in the same breath. */
+    static String beforeWake(String raw) {
+        String after = afterWake(raw);
+        if (after == null) return "";
+        String[] w = raw.trim().split("\\s+");
+        int to = w.length - (after.isEmpty() ? 0 : after.split("\\s+").length) - 1;
+        if (to < 1) return "";
+        if (afterWake(w[to]) == null) to--;                      // its name is one word or two
+        return String.join(" ", Arrays.copyOfRange(w, 0, to)).replaceFirst("[,.:;!? ]+$", "");
     }
 
     /** How long to wait after the last word, in ms: short when nothing could follow, longer when more words may come. */

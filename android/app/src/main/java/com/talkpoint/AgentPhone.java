@@ -57,7 +57,7 @@ final class AgentPhone implements Agent.Phone {
             boolean box = n.isEditable(), press = n.isClickable(), hold = n.isLongClickable(), check = n.isCheckable();
             String own = own(n);
             if (!box && !press && !check && (own.isEmpty() || inside(taken, b) && !hold)) return;
-            String label = own.isEmpty() && !box ? of(n, 0) : own;
+            String label = own.isEmpty() && !box ? of(n, 0, new int[] {150}) : own;
             if (label.isEmpty() && !box) { String id = String.valueOf(n.getViewIdResourceName()); label = id.contains("/") ? id.substring(id.indexOf('/') + 1).replace('_', ' ') : ""; if (label.isEmpty()) return; }
             String what = box ? "box" + (n.getHintText() != null && n.getHintText().length() > 0 ? " (" + n.getHintText() + ")" : "") : check ? "switch " + (n.isChecked() ? "on" : "off") : press ? "button" : "text";
             if (n.isSelected() || n.isAccessibilityFocused()) what += " selected";
@@ -73,18 +73,18 @@ final class AgentPhone implements Agent.Phone {
     private static String own(AccessibilityNodeInfo n) {
         CharSequence t = n.getText();
         if (t == null || t.length() == 0) t = n.getContentDescription();
-        return t == null ? "" : t.toString().trim();
+        return t == null ? "" : (t.length() > 1000 ? t.subSequence(0, 1000) : t).toString().trim();
     }
 
     /** What's written inside something that can be pressed, such as a row with a name and a time. */
-    private static String of(AccessibilityNodeInfo n, int depth) {
+    private static String of(AccessibilityNodeInfo n, int depth, int[] left) {
         if (depth > 6) return "";
         StringBuilder b = new StringBuilder();
-        for (int i = 0; i < n.getChildCount() && b.length() < 110; i++) {
+        for (int i = 0; i < n.getChildCount() && b.length() < 110 && left[0]-- > 0; i++) {
             AccessibilityNodeInfo c = n.getChild(i);
             if (c == null || !c.isVisibleToUser()) continue;
             String t = own(c);
-            if (t.isEmpty()) t = of(c, depth + 1);
+            if (t.isEmpty()) t = of(c, depth + 1, left);
             if (!t.isEmpty()) b.append(b.length() == 0 ? "" : ", ").append(t);
         }
         return b.toString();

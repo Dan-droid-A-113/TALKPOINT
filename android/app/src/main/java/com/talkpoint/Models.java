@@ -26,7 +26,7 @@ import java.util.Locale;
 final class Models {
 
     static final String PREF = "ai_model";                  // the chosen file, or none for Talkpoint's own choice
-    private static final String BROKEN = "ai_broken", TRYING = "ai_trying", SCORE = "ai_score ", LOADING = "ai_download ";
+    private static final String BROKEN = "ai_broken", TRYING = "ai_trying", SCORE = "ai_score ", LOADING = "ai_download ", PRINT = "ai_print ", WHOLE = "ai_whole ";
     private static final long SMALLEST = 50_000_000L;
 
     private Models() {}
@@ -63,21 +63,27 @@ final class Models {
 
     /** Whether a fetched file is exactly the one it should be. Looked at once, then remembered. Not on the main thread. */
     static boolean whole(Context c, File f, String sha) {
-        String now = f.getName() + ":" + f.length() + ":" + f.lastModified();
-        if (sha == null || sha.isEmpty() || Build.VERSION.SDK_INT >= 30 && now.equals(prefs(c).getString("ai_whole", ""))) return true;      // before Android 11 other apps can swap it, so it's looked at every time
+        String now = f.length() + ":" + f.lastModified() + ":" + sha;
+        if (sha == null || sha.isEmpty() || Build.VERSION.SDK_INT >= 30 && now.equals(prefs(c).getString(WHOLE + f.getName(), ""))) return true;      // before Android 11 other apps can swap it, so it's looked at every time
         UpdateInfo u = new UpdateInfo();
         u.size = f.length();
         u.sha256 = sha;
         try { if (!u.matches(f)) return false; } catch (IOException e) { return false; }
-        prefs(c).edit().putString("ai_whole", now).apply();
+        prefs(c).edit().putString(WHOLE + f.getName(), now).apply();
         return true;
     }
 
+    /** The fingerprint of a file that Talkpoint fetched itself. "" for one that was put there by hand, or fetched before 0.36. */
+    static String print(Context c, File f) { return folder(c).equals(f.getParentFile()) ? prefs(c).getString(PRINT + f.getName(), "") : ""; }
+    /** This file comes from the person's own files, so it can be any. */
+    static void byHand(Context c, File f) { prefs(c).edit().remove(PRINT + f.getName()).commit(); }
+
+    /** Such a file is as good as a program, so each address is that of one version that never changes, and its fingerprint is known (Hugging Face, 27 December 2026). */
     static final Offer[] OFFERS = {
-            new Offer("Qwen 3 0.6B", "Understands freer sentences. Slower than Talkpoint's own.", "Qwen3-0.6B.litertlm", 614_000_000L,
-                    "https://huggingface.co/litert-community/Qwen3-0.6B/resolve/main/Qwen3-0.6B.litertlm"),
-            new Offer("Gemma 4 E2B", "Google's main phone model, the first one in Edge Gallery. Needs a strong phone.", "gemma-4-E2B-it.litertlm", 2_590_000_000L,
-                    "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm"),
+            new Offer("Qwen 3 0.6B", "Understands freer sentences. Slower than Talkpoint's own.", "Qwen3-0.6B.litertlm", 613_722_264L,
+                    "https://huggingface.co/litert-community/Qwen3-0.6B/resolve/e6687177e00897731e7716267eebd4eba0dde7c2/Qwen3-0.6B.litertlm", "c5f39b4191926786c3e6668b62af4d6eb15248dfc7a5348252a9b406f33f2108"),
+            new Offer("Gemma 4 E2B", "Google's main phone model, the first one in Edge Gallery. Needs a strong phone.", "gemma-4-E2B-it.litertlm", 2_588_147_712L,
+                    "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/6e5c4f1e395deb959c494953478fa5cec4b8008f/gemma-4-E2B-it.litertlm", "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c"),
     };
 
     private static SharedPreferences prefs(Context c) { return c.getSharedPreferences(TalkService.PREFS, Context.MODE_PRIVATE); }
@@ -222,7 +228,7 @@ final class Models {
         long id = c.getSystemService(DownloadManager.class).enqueue(new DownloadManager.Request(Uri.parse(o.url)).setTitle(o.name).setDescription("AI model for Talkpoint")
                 .setAllowedOverMetered(mobileData).setAllowedOverRoaming(false).setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 .setDestinationUri(Uri.fromFile(to)));
-        prefs(c).edit().putLong(LOADING + o.file, id).commit();
+        prefs(c).edit().putLong(LOADING + o.file, id).putString(PRINT + o.file, o.sha).commit();
     }
 
     static void stopDownload(Context c, Offer o) {

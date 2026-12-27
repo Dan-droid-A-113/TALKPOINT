@@ -18,6 +18,7 @@ final class Louder {
     private static final double NOISE_LIMIT = 0.010;        // the room's own noise is never turned up past this
     private static final double CLEARLY = 2.2;              // speech is at least this many times louder than the room
 
+    private double most = MOST;                             // [feature: media filter] less with the microphone of a call, or what's left of a song is turned up again
     private double floor = 0.0008;                          // the room when nobody speaks
     private double voice;                                   // the latest voice, 0 until one was heard
     private double gain = 6;                                // before anything was heard: a careful guess
@@ -33,6 +34,9 @@ final class Louder {
     private double needed = 1;
 
     double gain() { return gain; }
+
+    /** Never more than so many times louder. [feature: media filter] */
+    Louder atMost(double times) { most = Math.min(MOST, times); gain = Math.min(gain, most); return this; }
 
     /** How many samples ago a phrase began that was much too quiet, or 0. It's told only once. */
     int tooQuiet() { int x = tooQuiet; tooQuiet = 0; return x * FRAME; }
@@ -86,7 +90,7 @@ final class Louder {
         double want = voice == 0 ? 6 : TARGET / voice;
         want = Math.min(want, NOISE_LIMIT / floor);
         if (peak > 0) want = Math.min(want, 1.6 / peak);
-        return Math.max(1, Math.min(MOST, want));
+        return Math.max(1, Math.min(most, want));
     }
 
     /** The words that come next are most likely said the way these were. */
@@ -94,7 +98,7 @@ final class Louder {
         if (phraseVoice < WORD) return;                     // a knock or a click
         double loud = phraseLoud * 0.9;
         if (loud < voice) voice *= Math.pow(loud / voice, 0.85);
-        double times = Math.max(1, Math.min(MOST, Math.min(TARGET / loud, NOISE_LIMIT / floor)));
+        double times = Math.max(1, Math.min(most, Math.min(TARGET / loud, NOISE_LIMIT / floor)));
         if (times > phraseGain * 1.8) { tooQuiet = phrase; needed = times; }
     }
 

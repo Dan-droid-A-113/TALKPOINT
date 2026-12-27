@@ -335,6 +335,13 @@ public class TalkService extends AccessibilityService {
                 return;
             }
             if ("com.talkpoint.EARTEST".equals(in.getAction()) && TestRun.active(TalkService.this)) { earTest(new File(getExternalFilesDir(null), "ear/" + new File(String.valueOf(in.getStringExtra("file"))).getName())); return; }
+            if ("com.talkpoint.MEDIA".equals(in.getAction()) && TestRun.active(TalkService.this)) {
+                File f = new File("/data/local/tmp/tp-media.pcm");
+                if (in.getIntExtra("play", 0) > 0) MediaTest.play(f, in.getIntExtra("play", 0));
+                else if (in.getBooleanExtra("say", false)) MediaTest.say(TalkService.this, new File("/data/local/tmp/tp-reel.pcm"), new String[] {"scroll down", "go back", "open camera", "volume up", "take a screenshot", "open settings"});
+                else MediaTest.run(TalkService.this, f, new int[] {0, 14}, 7);
+                return;
+            }       // [feature: media filter]
             if ("com.talkpoint.TWICE".equals(in.getAction()) && TestRun.active(TalkService.this)) { twiceTest(in.getStringExtra("file"), in.getStringExtra("words")); return; }       // [feature: second listener]
             // [feature: record action]
             if ("com.talkpoint.REC".equals(in.getAction())) { if (in.hasExtra("add")) recordingFile(in.getStringExtra("add")); else if (TestRun.active(TalkService.this)) Log.i(TAG, "REC " + actions.test(in.getStringExtra("where"), in.getStringExtra("steps"))); return; }
@@ -425,7 +432,7 @@ public class TalkService extends AccessibilityService {
                 + " details=" + Integer.toHexString((Writer.details(this).toString() + Writer.fixes(this)).hashCode())
                 + " paused=" + paused(this) + " silenced=" + panicked(this) + " exam=" + examOn(this) + " mic=" + (MicLog.isOn() ? "on" : "off") + " canBrightness=" + Settings.System.canWrite(this) + " canSilent=" + silentAccess() + " canAlarms=" + canExact(this) + " needsName=" + wakeOn(this)
                 + " playing=" + getSystemService(AudioManager.class).isMusicActive() + " ai=" + (brain == null ? "asleep" : "awake")
-                + " ownmic=" + (ownMicWanted() ? ownWorked ? "works" : "ready" : !Features.on(this, Features.OWNMIC) ? "switched off" : ownFailed ? "failed" : onDeviceFailed ? "recognizer failed" : "not possible") + " worked before=" + workedBefore() + " asleep=" + sleeping;
+                + " media=" + (media == null ? "none" : media.state().replace(' ', '_')) + " ownmic=" + (ownMicWanted() ? ownWorked ? "works" : "ready" : !Features.on(this, Features.OWNMIC) ? "switched off" : ownFailed ? "failed" : onDeviceFailed ? "recognizer failed" : "not possible") + " worked before=" + workedBefore() + " asleep=" + sleeping;
     }
 
     // ---------------------------------------------------------------- turning off completely
@@ -471,6 +478,8 @@ public class TalkService extends AccessibilityService {
     private final VoiceTap tap = new VoiceTap();
     // [feature: own microphone]
     private final OwnMic ownMic = new OwnMic(tap);
+    private MediaFilter media;                          // [feature: media filter] null until Talkpoint is connected
+    private long nameToldAt = -600_000L;                 // [feature: media filter]
     private boolean ownNow;            // this round, the recognizer gets its sound from here
     private boolean ownFailed;         // this phone's recognizer doesn't take it
     private long heardUntil;           // everything said before this moment has been dealt with
@@ -525,6 +534,7 @@ public class TalkService extends AccessibilityService {
         // Words appear a little after they are spoken, so start a second earlier.
         long from = phraseStartedAt > 0 ? phraseStartedAt - 1000 : now - 2500;
         final float[] sound = tap.since(Math.max(from, now - 5000));
+        final long was = calledWas;
         phraseStartedAt = 0;
         voiceHandler.post(() -> {
             long t0 = SystemClock.uptimeMillis();
@@ -550,6 +560,7 @@ public class TalkService extends AccessibilityService {
                 else if (match.seconds == 0) problem("Voice lock can't hear you. Open Talkpoint");
                 else {
                     lastVoice = "not recognized";
+                    calledUntil = Math.max(calledUntil, was);              // "Say it again" is still for this phone
                     if (!sleeping) overlay.say(match.seconds < VoiceLock.MIN_SECONDS
                             ? "Too short to know your voice. Say it again" : "Voice not recognized");
                 }
@@ -730,7 +741,7 @@ public class TalkService extends AccessibilityService {
     private boolean numberTwice(List<String> said) {
         if (numbersUp() == 0 || !SecondEar.brief(said.get(0), 4) || !canHearTwice()) return false;
         String t = clean(said.get(0));
-        if (Nearly.command(t) != null) return false;
+        if (near(t) != null) return false;
         return Math.max(quickScore(t), quickScore(t.substring(t.indexOf(' ') + 1))) < 0.9 && meantTwice(said, () -> handle(said));
     }
 
@@ -745,7 +756,7 @@ public class TalkService extends AccessibilityService {
         final long since = numbersAt;
         final boolean steady = since < phraseStartedAt;                               // they were there when the words began
         // "Call" and "use" are said in every lecture, so a word like that isn't enough here: it only counts when Talkpoint was named.
-        final boolean addressed = wakeOn(this) || SystemClock.uptimeMillis() < windowUntil, expected = numberExpected() || overlay.mode == Overlay.Mode.CHOICES;
+        final boolean addressed = byNameOnly() || SystemClock.uptimeMillis() < windowUntil, expected = numberExpected() || overlay.mode == Overlay.Mode.CHOICES;
         final List<String> words = wordsNow(raw, most > 0 ? 15 : 40);
         if (actions.recording()) words.clear();                                      // while an action is being recorded only numbers press something
         if (!SecondEar.worth(raw, words, most, addressed, expected)) return false;
@@ -952,7 +963,7 @@ public class TalkService extends AccessibilityService {
         if (resting(this)) { asker.confirm("Turn the microphone on?", "It's off (" + offBecause() + ")", "Turn on", () -> endRest(this), null, "It stays off"); return; }
         if (SystemClock.uptimeMillis() < speakingUntil) stopSpeaking();
         sleeping = false;
-        windowUntil = SystemClock.uptimeMillis() + WINDOW_MS;
+        calledUntil = windowUntil = SystemClock.uptimeMillis() + WINDOW_MS;
         overlay.setEar(Overlay.Ear.LISTENING);
         overlay.say("Yes?");
         beepWhenReady = true;
@@ -974,7 +985,7 @@ public class TalkService extends AccessibilityService {
                 @Override public boolean room() { return overlay.mode == Overlay.Mode.NONE && !asker.open() && !(writer.typing() && island != null && writer.under(island.whole())); }
                 @Override public boolean task() { return ultra.steps() || actions.replaying() && !actions.replayWaits(); }
                 @Override public boolean busy() { return thinking || brainWaiting != null || ultra.busy(); }
-                @Override public boolean attentive() { return !sleeping && (wakeOn(TalkService.this) && SystemClock.uptimeMillis() < windowUntil || writer.typing() || asker.open() || pending != null || ultra.waiting() || remote.pairing() || actions.naming() || actions.replayWaits()); }
+                @Override public boolean attentive() { return !sleeping && (byNameOnly() && SystemClock.uptimeMillis() < windowUntil || writer.typing() || asker.open() || pending != null || ultra.waiting() || remote.pairing() || actions.naming() || actions.replayWaits()); }
                 @Override public void words(boolean on, Rect at) { touchable(on); }
                 @Override public void failed() { main.post(() -> { if (island == null) return; noIsland(); overlay.say("The glass had a problem, so the plain capsule is back"); }); }
             });
@@ -1018,7 +1029,7 @@ public class TalkService extends AccessibilityService {
 
     /** These words are surely meant for Talkpoint. When it listens without its name, it also hears everyone else in the room. */
     private boolean mine(String said) {
-        if (wakeOn(this) || writer.typing() || asker.open() || pending != null || numbersShown() || OneShot.afterWake(said) != null) return true;
+        if (byNameOnly() || writer.typing() || asker.open() || pending != null || numbersShown() || OneShot.afterWake(said) != null) return true;
         if (ultra.busy() || ultra.waiting() || actions.naming() || actions.replaying()) return true;
         if (picker.asksWho()) return true;           // [feature: select several]
         if (remote.settle(said) >= 0) return true;   // [feature: tv and fan remote] while the right remote is being looked for
@@ -1209,6 +1220,20 @@ public class TalkService extends AccessibilityService {
         }
         wm.addView(overlay, lp);
         pocket = new Pocket(this, main);
+        media = new MediaFilter(this, main, tap, new MediaFilter.Host() {                           // [feature: media filter]
+            @Override public boolean free() { return ownMicWanted() && usingOnDevice && !inCall() && earTest == null; }
+            @Override public boolean speaks() { return SystemClock.uptimeMillis() < speakingUntil; }
+            @Override public boolean talking(long before) { return busy && !partial.isEmpty() && phraseStartedAt < before && SystemClock.uptimeMillis() - phraseStartedAt < 8000; }
+            @Override public void anew(long in) {
+                if (micIsOff() || earTest != null || sleeping && !busy) return;
+                heardUntil = SystemClock.uptimeMillis() + Math.max(0, in - 60);
+                stillOver();                                                                         // [feature: rests in silence] or the song itself would wake it
+                cancelRound();
+                busy = false;
+                partial = "";
+                listenSoon(in);
+            }
+        });
         try {
             touch = new RingTouch(this, wm, new RingTouch.Actions() {
                 @Override public void away() { swipedAway(); }
@@ -1287,6 +1312,7 @@ public class TalkService extends AccessibilityService {
         f.addAction("com.talkpoint.LOOK");              // [feature: look at the screen]
         f.addAction("com.talkpoint.PICK");              // [feature: select several]
         f.addAction("com.talkpoint.TWICE");             // [feature: second listener]
+        f.addAction("com.talkpoint.MEDIA");             // [feature: media filter]
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(testSay, f, Manifest.permission.DUMP, main, RECEIVER_EXPORTED);
         else registerReceiver(testSay, f, Manifest.permission.DUMP, main);
         // The notification's "Turn off" button. Only Talkpoint itself can send this.
@@ -1311,7 +1337,7 @@ public class TalkService extends AccessibilityService {
         else registerReceiver(pauseReceiver, pz, getPackageName() + ".permission.SHUTDOWN", main);
         // Left by a test about to run: start silent, before anything is heard.
         File quietFile = new File(getExternalFilesDir(null), "test-quiet");
-        if (quietFile.exists() && System.currentTimeMillis() - quietFile.lastModified() < 15 * 60_000) testMic(true, readLine(quietFile, "install"));
+        if (Build.VERSION.SDK_INT >= 30 && quietFile.exists() && System.currentTimeMillis() - quietFile.lastModified() < 15 * 60_000) testMic(true, readLine(quietFile, "install"));
         else if (TestRun.expired(this)) cleanUpTest("lease ran out");
         else if (TestRun.active(this)) main.postDelayed(leaseOver, Math.max(0, TestRun.until(this) - System.currentTimeMillis()) + 500);
         restoreLater();
@@ -1351,8 +1377,10 @@ public class TalkService extends AccessibilityService {
 
     @Override public void onDestroy() {
         running = false;
+        cable.shutdownNow();                       // [feature: laptop]
         main.removeCallbacksAndMessages(null);
         MicLog.off(this, "Talkpoint stopped");
+        if (media != null) media.set(false);                                                        // [feature: media filter]
         if (pocket != null) pocket.stop();
         if (touch != null) touch.remove();
         numbers.stop("Talkpoint stopped");
@@ -1530,6 +1558,7 @@ public class TalkService extends AccessibilityService {
         boolean own = ownMicWanted();
         tap.turnUp(own);
         tap.watch(own && Features.on(this, Features.REST));                      // [feature: rests in silence]
+        if (media != null) { media.set(Features.on(this, Features.MEDIA)); media.ready(); }          // [feature: media filter]
         if (VoiceLock.isOn(this) || clicks || own) tap.start(); else tap.stop();
         if (renewRecognizer) { renewRecognizer = false; resetRecognizer(); }
         if (rec == null) {
@@ -1591,8 +1620,8 @@ public class TalkService extends AccessibilityService {
         quietChime(true);
         busy = true;
         loudest = -100;
-        partial = "";
-        partialAt = 0;
+        partial = talkBefore = "";
+        partialAt = talkEndedAt = 0;
         partialSettle = STALE_MS;
         ignoredPrefix = "";
         lastCallbackAt = SystemClock.uptimeMillis();
@@ -1678,7 +1707,7 @@ public class TalkService extends AccessibilityService {
             if (peak > 0.002f && db > 3) { lastSoundAt = SystemClock.uptimeMillis(); everHeardSound = true; }
             if (!sleeping) overlay.setLevel(db);
             if (!partial.isEmpty()) tap.understood();
-            else if (SystemClock.uptimeMillis() - sessionStartedAt > 900) {
+            else if (SystemClock.uptimeMillis() - sessionStartedAt > 900 && !tap.callNow()) {                 // [feature: media filter] what's quiet then is what's left of a song
                 long from = Math.max(tap.again(), 0);
                 if (from > 0) { listenAgain(Math.max(from, heardUntil)); return; }
             }
@@ -1720,6 +1749,7 @@ public class TalkService extends AccessibilityService {
 
     /** Nothing was understood in this round. If that keeps happening although someone speaks, this recognizer doesn't take our sound, and may record by itself again. */
     private void deafRound() {
+        if (media != null && media.sounds()) return;                                                // [feature: media filter] a song without words
         if (!ownNow || ownWorked || ownLoudest * tap.gain() < 0.25f || ++ownDeaf < (workedBefore() ? 15 : 5)) return;
         ownFailed = true;
         ownDeaf = 0;
@@ -1823,11 +1853,60 @@ public class TalkService extends AccessibilityService {
 
     static boolean wakeOn(Context c) { return c.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_WAKE, true); }
 
+    /** Something plays, and Talkpoint hears with the microphone of a call: some sounds of a voice get lost there. [feature: media filter] */
+    private boolean overMusic() { return tap.callNow(); }
+
+    /** The command that was meant, or null. "Play" alone only counts for a while after "pause": in a lecture it must not start any music. [feature: nearly a command] */
+    private String near(String t) {
+        return t.equals("play") && SystemClock.uptimeMillis() - pausedAt < 5 * 60_000L ? "play music" : Nearly.command(t, overMusic());
+    }
+    private long pausedAt = Long.MIN_VALUE / 2;             // when "pause" was said last
+
     /** True when words only count after "Talkpoint". */
     private boolean needsWake() {
-        return wakeOn(this) && !sleeping && !writer.typing() && pending == null && SystemClock.uptimeMillis() > windowUntil
+        return (byNameOnly() || media != null && media.nameOnly()) && !sleeping && !writer.typing() && pending == null && SystemClock.uptimeMillis() > Math.max(windowUntil, calledUntil)
                 && !asker.open() && teacher == null && SystemClock.uptimeMillis() > speakingUntil && !remote.pairing();
     }
+
+    // [feature: laptop] "Talkpoint, open Instagram" is for this phone, "open Instagram" for the laptop. Only a paired one, and only the short
+    // list in Where. No AI decides, and what isn't on the list isn't sent anywhere. Everything else is as it is without a laptop: right after a
+    // command "yes", "send it" or "5" need no name.
+    static final String PREF_NAME_DECIDES = "laptop_name_decides";
+    /** In front of a sentence for the laptop once that's decided. Nobody can say it, and nothing later can take the sentence for the phone. FREE: no device was named. */
+    private static final String FREE = "\u2060free ", NAMED = "\u2060named ";
+    private static final long PAUSE_MS = 1_200, LATE_MS = 5_000;
+    private long calledUntil, calledWas;           // "Talkpoint" and nothing after it: the next sentence is for this phone, whatever it is
+    private String talkBefore = "";                // said in this round, then a pause: what comes after it is a sentence of its own
+    private long talkEndedAt;
+    private String alsoThere = "";                 // "open Chrome. Talkpoint, open Instagram" in one breath: the first part
+    /** "Please do not… open that": the sentence wasn't over. */
+    private static final Pattern UNFINISHED = Pattern.compile(".*\\b(?:not|don't|dont|never|phone|mobile|said|says|say|and|or|to|the|a|if|when|that|you|we|they|will|would|i|he|she|should|must|can)$");
+
+    static boolean nameDecides(Context c) {
+        return Features.on(c, Features.LAPTOP) && c.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_NAME_DECIDES, true) && LaptopActivity.paired(c) != null;
+    }
+
+    private boolean nameDecides() { return nameDecides(this); }
+
+    /** What's said to this phone needs its name: that was chosen, or what's said without it is the laptop's. */
+    private boolean byNameOnly() { return wakeOn(this) || nameDecides(); }
+
+    private String afterPause(String said) {
+        return talkBefore.isEmpty() || !said.toLowerCase().startsWith(talkBefore.toLowerCase()) ? said : said.substring(talkBefore.length()).trim();
+    }
+
+    /** Said without "Talkpoint", and on the laptop's list or "…on my phone". Null: it's the phone's to judge, as ever. */
+    private Where unnamed(String said) {
+        long now = SystemClock.uptimeMillis();
+        if (!nameDecides() || sleeping || writer.typing() || teacher != null || now <= calledUntil || remote.pairing() || ultra.waiting() || actions.naming() || inCall()) return null;
+        if (now <= windowUntil && overlay.offers(said)) return null;                         // the phone just said: Say “pause”
+        String name = LaptopActivity.paired(this), after = afterPause(said);
+        Where w = Where.unnamed(said, name);                                                 // "open…" and a breath and "Instagram" is one sentence
+        if (w == null && !after.equals(said) && !UNFINISHED.matcher(Fuzzy.normalize(talkBefore)).matches()) w = Where.unnamed(after, name);
+        return w != null && w.bare && media != null && media.nameOnly() ? null : w;          // [feature: media filter] it may be the reel that said it
+    }
+
+    private static String marked(Where w) { return (w.bare ? FREE : NAMED) + w.text; }
 
     /**
      * Takes "Talkpoint" off the front. Returns null when this was only talk in the room, which is
@@ -1840,20 +1919,43 @@ public class TalkService extends AccessibilityService {
         for (String h : heard) { String a = OneShot.afterWake(h); if (a != null) out.add(a); }
         String first = heard.get(0), t = clean(first);
         byName = !out.isEmpty();
+        calledWas = calledUntil;
+        alsoThere = "";
         if (out.isEmpty()) {
-            if (!needsWake() || isShutdown(t) || forRecording(first)) return heard;
+            Where w = unnamed(first);                                                        // [feature: laptop]
+            if (w != null) {
+                if (talkEndedAt > phraseStartedAt && Where.unnamed(first, LaptopActivity.paired(this)) == null) phraseStartedAt = talkEndedAt;      // the voice check is for who said this
+                if (w.device == Where.Device.PHONE) { byName = true; return java.util.Collections.singletonList(w.text); }
+                if (!writer.secret()) return java.util.Collections.singletonList(marked(w));
+                return null;                                                                 // the cursor is in a password box: nothing goes anywhere
+            }
+            boolean open = !needsWake();
+            if (open && (first.trim().indexOf(' ') > 0 || isCommand(t) || OneShot.everyday(first) || OneShot.parse(first, world) != null)) calledUntil = 0;       // that was the one it waited for
+            if (open || isShutdown(t) || forRecording(first)) return heard;
             if (inCall() && callWords(first)) return heard;
+            if (!byNameOnly() && meant(first) && SystemClock.uptimeMillis() - nameToldAt > 600_000L) {        // [feature: media filter]
+                nameToldAt = SystemClock.uptimeMillis();
+                overlay.say("While something plays, say “Talkpoint” first");
+            }
             roomPhrases++;
             errorsInARow = 0;
             silentRuns = 0;
             return null;
         }
+        if (nameDecides() && !out.get(0).isEmpty() && !VoiceLock.isOn(this)) {               // [feature: laptop]
+            String before = OneShot.beforeWake(first);
+            Where w = before.isEmpty() ? null : unnamed(before);
+            if (w != null && w.device == Where.Device.COMPUTER && !writer.secret()) alsoThere = marked(w);
+        }
         windowUntil = SystemClock.uptimeMillis() + WINDOW_MS;
+        calledUntil = 0;
+        calledWas = windowUntil;
         Log.i(TAG, "heard its name, after ignoring " + roomPhrases);
         roomPhrases = 0;
         while (out.size() > 1 && out.get(0).isEmpty()) out.remove(0);
         if (out.get(0).isEmpty() && UPDATE.matcher(Fuzzy.normalize(first)).matches()) return heard;      // "update Talkpoint"
         if (out.get(0).isEmpty()) {
+            calledUntil = windowUntil;
             overlay.setEar(Overlay.Ear.LISTENING);
             overlay.turn();
             overlay.say("Yes?");
@@ -1907,8 +2009,14 @@ public class TalkService extends AccessibilityService {
      * How long these live words must stay unchanged before acting. 0 when they are already a
      * complete command; short when they clearly name one thing on screen; otherwise STALE_MS.
      */
+    private boolean partialThere;                  // [feature: laptop] the live words are for the laptop so far
+
     private long settleFor(String said) {
+        if (said.length() > OneShot.LONGEST) return NOT_FOR_US;
         String raw = said;
+        Where w = OneShot.afterWake(said) == null ? unnamed(said) : null;                    // [feature: laptop]
+        partialThere = w != null;
+        if (w != null) return w.settle();
         if (needsWake()) {
             raw = OneShot.afterWake(said);
             if (raw == null && forRecording(said)) raw = said;
@@ -1938,6 +2046,10 @@ public class TalkService extends AccessibilityService {
         if (pending == null) {
             long keys = writer.settle(raw, OneShot.afterWake(said) != null);
             if (keys >= 0) return keys;
+        }
+        if (pending == null && Features.on(this, Features.LAPTOP)) {                                  // [feature: laptop] "volume up…" may go on: "…on my laptop"
+            long there = Where.settle(raw, LaptopActivity.paired(this));
+            if (there >= 0) return there;
         }
         if (INSTANT.contains(t)) return 0;
         // [feature: ultra mode] Whole tasks are said with pauses for thought.
@@ -1971,6 +2083,10 @@ public class TalkService extends AccessibilityService {
         if (ms > 0) return ms;
         if (TORCH.matcher(t).find() && t.matches(".*\\b(on|off|chalu|band|bandh)( karo| kar do)?")) return 450;
         if (HINDI_OPEN.matcher(t).matches()) return 450;
+        if (name == null) {                                  // [feature: nearly a command] "roll down"
+            String near = near(t);
+            if (near != null) return near.startsWith("scroll") || near.startsWith("swipe") || INSTANT.contains(near) ? 450 : t.equals("play") ? 1100 : 600;      // "play…" a song may follow
+        }
         if (name == null || NOT_A_NAME.contains(name)) return STALE_MS;
         double s = quickScore(name);
         if (opening && (s >= 0.9 || world.app(name) != null)) return 700;    // "open YouTube…" may go on: "and search for…"
@@ -2173,12 +2289,18 @@ public class TalkService extends AccessibilityService {
                     // [feature: rests in silence] It got the beginning a little late, so the voice check goes by when the voice began.
                     if (partial.isEmpty() && still.woken > 0 && tap.voiceBegan() > still.woken) phraseStartedAt = Math.min(phraseStartedAt, tap.voiceBegan() + 700);
                     compareWords(p);                                             // [feature: rests in silence]
+                    // [feature: laptop] After a pause it's a new sentence, unless the words before it were the beginning of this one.
+                    if (partial.isEmpty()) talkBefore = "";
+                    else if (lastCallbackAt - partialAt >= PAUSE_MS && p.toLowerCase().startsWith(partial.toLowerCase())) { talkBefore = partial; talkEndedAt = lastCallbackAt; }
+                    if (lastCallbackAt <= calledUntil) calledUntil = Math.max(calledUntil, lastCallbackAt + 3_000);         // still answering "Yes?"
+                    else if (nameDecides() && "".equals(OneShot.afterWake(partial)) && lastCallbackAt - partialAt >= 500 && OneShot.afterWake(p) == null
+                            && !p.toLowerCase().startsWith(partial.toLowerCase().split(" ")[0])) calledUntil = lastCallbackAt + WINDOW_MS;       // "Talkpoint", then the live words began again without it
                     partial = p;
                     partialAt = lastCallbackAt;
                     partialSettle = settleFor(p);
                     liveMine = partialSettle != NOT_FOR_US && mine(p);
                     // "Stop" must work at once, from any voice, before a message or call goes out.
-                    if (OneShot.STOP.matcher(Fuzzy.normalize(p)).matches()) {
+                    if (OneShot.STOP.matcher(Fuzzy.normalize(p)).matches() || pending != null && (overMusic() && Nearly.stop(clean(p)) || OneShot.STOP.matcher(Fuzzy.normalize(afterPause(p))).matches())) {
                         if (pending != null) {
                             stopPending("live words");
                             // "No…" may go on: "no, Katin". Keep listening to this same sentence.
@@ -2195,8 +2317,8 @@ public class TalkService extends AccessibilityService {
                     if (needle != null && !needle.awake()) main.postDelayed(wakeAhead, 180);      // [feature: Needle]
                 }
                 if (!sleeping && pending == null && partialSettle != NOT_FOR_US) {
-                    String named = OneShot.afterWake(p);
-                    overlay.hear(q(named == null || named.isEmpty() ? p : named), true, liveMine);
+                    String named = OneShot.afterWake(p), as = named == null || named.isEmpty() ? p : named, near = writer.typing() || asker.open() || partialSettle > 600 ? null : near(clean(as));
+                    overlay.hear(q(near != null ? near : as), true, liveMine);        // [feature: nearly a command] what it's taken for
                 }
                 writer.stay();                      // still talking: typing mode doesn't time out
             }
@@ -2375,6 +2497,8 @@ public class TalkService extends AccessibilityService {
         }
         ownErrors = 0;
         partial = "";
+        // A film or a lecture without a pause. While typing it's cut, so nothing that long goes through all the rules.
+        if (heard != null && !heard.isEmpty() && heard.get(0).length() > OneShot.LONGEST) { Log.i(TAG, "far too long for a command: " + heard.get(0).length() + " letters"); heard = writer.typing() ? java.util.Collections.singletonList(heard.get(0).substring(0, OneShot.LONGEST)) : null; }
         handleHeard(heard);
         if (heard == null || heard.isEmpty() || heard.get(0).trim().isEmpty()) stillOr(60);          // [feature: rests in silence] some recognizers end a silent round with an empty result
         else listenSoon(60);
@@ -2413,6 +2537,8 @@ public class TalkService extends AccessibilityService {
     /** While a name is being taught on the Names screen, everything heard goes there instead. */
     static volatile java.util.function.Consumer<List<String>> teacher;
     static boolean isOn() { return self != null; }
+    /** After "go to sleep". [feature: controls page] */
+    static boolean asleep() { final TalkService t = self; return t != null && t.sleeping; }
 
     // ---- for the Controls screen
 
@@ -2576,6 +2702,9 @@ public class TalkService extends AccessibilityService {
                 return;
             }
         }
+        // [feature: laptop]
+        if (words && !trusted && !alsoThere.isEmpty()) there(alsoThere);
+        if (words && isThere(heard)) { if (VoiceLock.isOn(this)) checkVoice(heard); else there(heard.get(0)); return; }
         run = new Speed.Run();
         if (words) justSaid(heard, !trusted);           // [feature: second listener]
         if (words && !trusted && partialAt > 0) run.waited = SystemClock.uptimeMillis() - partialAt;
@@ -2620,7 +2749,7 @@ public class TalkService extends AccessibilityService {
     }
 
     /** When Talkpoint listens without its name, most of what it can't follow is people talking. Only a request is worth a buzz. */
-    private boolean meant(String said) { return wakeOn(this) || REQUEST.matcher(Fuzzy.normalize(said)).find(); }
+    private boolean meant(String said) { return byNameOnly() || REQUEST.matcher(Fuzzy.normalize(said)).find(); }
 
     /** "tell him I'm late" as the whole sentence, with the name in it. Null when it doesn't lean on the last request. */
     private String short_(String raw) {
@@ -2648,6 +2777,7 @@ public class TalkService extends AccessibilityService {
     }
 
     private void handleHeardNow(List<String> heard) {
+        if (isThere(heard)) { there(heard.get(0)); return; }               // [feature: laptop]
         beepWhenReady = true;   // tell the user when they can speak again
         errorsInARow = 0;
         silentRuns = 0;
@@ -2718,9 +2848,10 @@ public class TalkService extends AccessibilityService {
             long t0 = SystemClock.uptimeMillis();
             Brain b = null;
             String err = null;
-            final boolean own = Models.own(this, f);
-            if (!own) Models.trying(this, f, true);         // if this takes Talkpoint down, it's not tried again by itself
-            try {
+            final boolean own = Models.own(this, f), damaged = !Models.whole(this, f, Models.print(this, f));
+            if (damaged) { Log.w(TAG, "AI model " + f.getName() + " isn't the file it should be. Removed: " + f.delete()); err = "damaged"; }
+            if (!own && !damaged) Models.trying(this, f, true);         // if this takes Talkpoint down, it's not tried again by itself
+            if (!damaged) try {
                 b = new Brain(f.getPath(), Models.cache(this, f), own ? Actions.SYSTEM : Actions.GENERAL, Actions.ALL, own, Models.limitMs(this, f));
                 Log.i(TAG, "AI engine up in " + (SystemClock.uptimeMillis() - t0) + " ms");
                 b.warmUp();
@@ -2738,6 +2869,10 @@ public class TalkService extends AccessibilityService {
                 brainState = loaded != null ? "ready" + (f.equals(trainedModelFile(this)) ? " (trained for Talkpoint)" : " (" + Models.name(this, f) + ")")
                         : "failed: " + error;
                 Log.i(TAG, "AI model " + f.getName() + " " + (loaded != null ? "loaded on " + loaded.backendName + " in " + ms + " ms" : "failed: " + error));
+                if (damaged) {
+                    overlay.say(Models.name(this, f) + " was damaged on the way here. Get it again under AI model");
+                    if (bestModel(this) != null) { loadBrainSoon(); return; }
+                }
                 if (loaded == null && f.equals(Models.chosen(this))) {          // the person's own choice: say so, and go back to Talkpoint's
                     Models.setBroken(this, f, true);
                     overlay.say(Models.name(this, f) + " doesn't work here. Using Talkpoint's own model");
@@ -2888,7 +3023,7 @@ public class TalkService extends AccessibilityService {
      * and waking it takes a second, so that happens now instead of after the last word. [feature: Needle]
      */
     private void wakeSmallAi() {
-        if (!busy || partial.isEmpty() || thinking || partialSettle == NOT_FOR_US || needle == null || needle.awake() || !Features.on(this, Features.AI) || !usesNeedle() || lowMemory()) return;
+        if (!busy || partial.isEmpty() || thinking || partialThere || partialSettle == NOT_FOR_US || needle == null || needle.awake() || !Features.on(this, Features.AI) || !usesNeedle() || lowMemory()) return;
         String said = OneShot.afterWake(partial);
         if (said == null) { if (sleeping) return; said = partial; }
         String t = clean(said);
@@ -3101,7 +3236,7 @@ public class TalkService extends AccessibilityService {
             thinking = on;
             overlay.setEar(earNow());
         }
-        @Override public void window(long ms) { if (wakeOn(TalkService.this)) windowUntil = Math.max(windowUntil, SystemClock.uptimeMillis() + ms); }
+        @Override public void window(long ms) { if (byNameOnly()) windowUntil = Math.max(windowUntil, SystemClock.uptimeMillis() + ms); }
     });
 
     /** "Choose photo" may well be the name of a button on this page. Only the very same words count, a number or "latest" is never a button, and the box that says "Message" isn't one either. [feature: select several] */
@@ -3676,7 +3811,7 @@ public class TalkService extends AccessibilityService {
     }
 
     /** Follow-ups ("scroll down… again… tap that") don't need "Talkpoint" each time. */
-    void keepWindow() { if (wakeOn(this)) windowUntil = Math.max(windowUntil, SystemClock.uptimeMillis() + WINDOW_MS); }
+    void keepWindow() { if (byNameOnly() || media != null && media.nameOnly()) windowUntil = Math.max(windowUntil, SystemClock.uptimeMillis() + WINDOW_MS); }
 
     private SharedPreferences shortcuts() { return getSharedPreferences(PREF_SHORTCUTS, MODE_PRIVATE); }
 
@@ -3730,7 +3865,7 @@ public class TalkService extends AccessibilityService {
             case NEARBY:
                 view("geo:0,0?q=" + Uri.encode(o.text), "com.google.android.apps.maps", "Looking for " + o.text + " nearby"); break;
             case RIDE: ride(o.app, o.text); break;
-            case MEDIA: media(o.app); break;
+            case MEDIA: media(o.app, !o.text.isEmpty() || !said.matches("(?i).*\\b(songs?|tracks?|music|episode|gaana)\\b.*") && reels()); break;
             case SEEK: seek(o.app.equals("back") ? -o.n : o.n); break;
             case PANIC: panic("voice"); break;
             case IMPORTANT: person(o.who, "mark", p -> markImportant(p, o.who, o.on)); break;
@@ -3742,7 +3877,7 @@ public class TalkService extends AccessibilityService {
                 break;
             // [feature: digital assistant]
             case ASSISTANT: AssistActivity.choose(this); overlay.say(AssistActivity.chosen(this) ? "Talkpoint is the digital assistant. Hold the power button to call it" : "Choose Talkpoint here. Then hold the power button to call it"); break;
-            case CONTROLS: startActivity(new Intent(this, o.app.equals("model") ? ModelsActivity.class : ControlsActivity.class).putExtra("at", o.app).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP)); overlay.say(o.app.equals("model") ? "AI model" : "Controls"); break;
+            case CONTROLS: startActivity(new Intent(this, o.app.equals("model") ? ModelsActivity.class : o.app.isEmpty() ? ControlsActivity.class : ToolsActivity.class).putExtra("at", o.app).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP)); overlay.say(o.app.equals("model") ? "AI model" : "Controls"); break;
             case VOLUME: setVolume(o); break;
             case RINGER: ringer(o.app); break;
             case INFO: info(o); break;
@@ -3814,6 +3949,7 @@ public class TalkService extends AccessibilityService {
         if (!on && id.equals(Features.PICK)) picker.stop();                                      // [feature: select several]
         final boolean was = Features.on(this, id);
         Features.set(this, id, on);
+        if (id.equals(Features.MEDIA) && on && media != null) media.forget();                        // [feature: media filter]
         if (was != on) undoWith("switching " + Features.name(id).toLowerCase(Locale.ROOT) + (on ? " on" : " off"), () -> Features.set(this, id, was));
         Log.i(TAG, "feature " + id + " " + (on ? "on" : "off"));
         if (id.equals(Features.CLEAR)) { overlay.say((on ? "Clear glass" : "Frosted glass") + (was == on ? " already" : "")); return; }       // [feature: glass island]
@@ -3862,6 +3998,7 @@ public class TalkService extends AccessibilityService {
 
     /** The words were flicked away: stop everything that hasn't happened yet, and be quiet until called again. */
     private void swipedAway() {
+        calledUntil = 0;
         String was = pending != null ? pendingWhat : "";
         boolean something = underWay();
         dropFlows();
@@ -4650,6 +4787,8 @@ public class TalkService extends AccessibilityService {
             return;
         }
         main.removeCallbacks(tick);
+        // Somebody was talking when it began: "stop" after that is a sentence of its own.
+        if (pending == null && busy && !partial.isEmpty() && partialSettle == NOT_FOR_US) talkBefore = partial;
         if (pending == null) flows++;
         pending = go;
         pendingWhat = what;
@@ -5121,12 +5260,56 @@ public class TalkService extends AccessibilityService {
 
     // ---- sound, answers, reminders, camera, settings
 
-    private void media(String what) {
-        if (!what.equals("pause") && TestRun.held(this, "sound", "media key " + what)) return;
+    /** reel: it's one of those that fill the screen, where the next one comes with a swipe and not with the music keys. */
+    private void media(String what, boolean reel) {
+        if (reel && what.matches("next|previous")) {                                                  // [feature: media filter]
+            scroll("scroll", what.equals("next") ? "down" : "up", null);
+            overlay.say(what.equals("next") ? "Next reel" : "Previous reel");
+            return;
+        }
+        if (what.equals("pause")) pausedAt = SystemClock.uptimeMillis();
+        else if (TestRun.held(this, "sound", "media key " + what)) return;
+        Rect r = what.matches("pause|play") ? reelInFront() : null;
+        if (r != null) { touchReel(r, what.equals("pause")); return; }
         int k = what.equals("pause") ? android.view.KeyEvent.KEYCODE_MEDIA_PAUSE : what.equals("play") ? android.view.KeyEvent.KEYCODE_MEDIA_PLAY
                 : what.equals("next") ? android.view.KeyEvent.KEYCODE_MEDIA_NEXT : android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS;
         mediaKey(k);
         overlay.say(what.equals("pause") ? "Paused" : what.equals("play") ? "Playing" : what.equals("next") ? "Next" : "Previous");
+    }
+
+    /** Reels or Shorts are in front. Instagram has nothing that the music keys could do. [feature: media filter] */
+    private boolean reels() {
+        String app = front();
+        if (app.equals("com.instagram.android")) return true;
+        AccessibilityNodeInfo r = app.equals("com.google.android.youtube") ? getRootInActiveWindow() : null;
+        if (r != null) for (String id : new String[] {"reel_recycler", "reel_player_page_container", "reel_watch_player"})
+            for (AccessibilityNodeInfo n : r.findAccessibilityNodeInfosByViewId(app + ":id/" + id)) if (n != null && n.isVisibleToUser()) return true;
+        return false;
+    }
+
+    /** Where the reel is that fills the screen in Instagram, or null. [feature: media filter] */
+    private Rect reelInFront() {
+        AccessibilityNodeInfo r = front().equals("com.instagram.android") ? getRootInActiveWindow() : null;
+        if (r != null) for (AccessibilityNodeInfo n : r.findAccessibilityNodeInfosByViewId("com.instagram.android:id/clips_viewer_view_pager")) {
+            Rect b = new Rect(), scr = screen();
+            if (n == null || !n.isVisibleToUser()) continue;
+            n.getBoundsInScreen(b);
+            if (b.intersect(scr) && b.width() > 0.9 * scr.width() && b.height() > 0.6 * scr.height()) return b;
+        }
+        return null;
+    }
+
+    /** Instagram doesn't listen to the music keys. Since March 2026 one touch stops a reel, and the next one lets it go on. [feature: media filter] */
+    private void touchReel(Rect r, boolean stop) {
+        final AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
+        final boolean before = am.isMusicActive();
+        if (!stop && before) { overlay.say("It's playing"); return; }
+        gestureTap(r.centerX(), r.centerY(), Action.TAP);
+        main.postDelayed(() -> {
+            String say = MediaPlan.touched(stop, before, am.isMusicActive());
+            if (say == null) gestureTap(r.centerX(), r.centerY(), Action.TAP);
+            overlay.say(say == null ? "Paused" : say);
+        }, 900);
     }
 
     private void mediaKey(int k) {
@@ -5370,8 +5553,12 @@ public class TalkService extends AccessibilityService {
         return "";
     }
 
+    /** The engine takes 4000 letters at once, and says nothing at all when there are more. So a long note is read up to the end of a sentence before that. */
+    private static final int SPOKEN = 3900;
+
     /** Says something aloud, but never over the phone's speaker unless the person turned that on. */
-    private void speak(String s) {
+    private void speak(String all) {
+        final String s = all.length() <= SPOKEN ? all : all.substring(0, SPOKEN).replaceFirst("(?s)^(.{1500,}[.!?]) .*$", "$1");
         if (!Features.on(this, Features.ALOUD) || examOn(this) || panicked(this)) { Log.i(TAG, "not spoken: switched off"); return; }
         String to = headphones(this);
         boolean may = !to.isEmpty() || speakerAllowed();
@@ -5389,7 +5576,7 @@ public class TalkService extends AccessibilityService {
         if (headphones(this).isEmpty() && !speakerAllowed()) { Log.i(TAG, "not spoken: headphones came out"); speakingUntil = 0; return; }
         tts.setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA)
                 .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build());
-        tts.speak(s, TextToSpeech.QUEUE_FLUSH, null, "t");
+        if (tts.speak(s, TextToSpeech.QUEUE_FLUSH, null, "t") != TextToSpeech.SUCCESS) { Log.w(TAG, "not spoken: the engine didn't take it"); speakingUntil = 0; roomIgnoredUntil = Math.min(roomIgnoredUntil, SystemClock.uptimeMillis()); }
     }
 
     private void stopSpeaking() {
@@ -5715,7 +5902,96 @@ public class TalkService extends AccessibilityService {
             + "|^(?:update|upgrade) (?:talkpoint|yourself|the app|this app|the talkpoint app)$|^(?:install|get|download) (?:the |your |an )?(?:new |latest |talkpoint |app )*(?:update|version)(?: of talkpoint)?$"
             + "|^(?:is there|do you have|any) (?:an |a |any )?(?:new )?(?:updates?|versions?)(?: (?:for|of) (?:talkpoint|yourself))?$");
 
+    // ---------------------------------------------------------------- the laptop [feature: laptop]
+
+    private final java.util.concurrent.ExecutorService cable = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private static final Pattern PAIR_LAPTOP = Pattern.compile("^(?:pair|connect|connect to|set up|add|link)(?: with| to)?(?: my| the| a)? (?:laptop|computer|pc)$|^(?:open )?laptop (?:page|settings)$");
+
+    /**
+     * "open WhatsApp on Blue PC" is for the laptop, and nothing here may act on it. "…on my phone" goes on without those words.
+     * Returns what's left to do here, or null when it's been taken care of.
+     */
+    private List<String> laptopSaid(List<String> heard) {
+        if (sleeping || inPassword || !Features.on(this, Features.LAPTOP) || writer.typing() && !byName) return heard;
+        if (!inSteps && PAIR_LAPTOP.matcher(clean(heard.get(0))).matches()) {
+            startActivity(new Intent(this, LaptopActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            overlay.say("Laptop");
+            return null;
+        }
+        final String name = LaptopActivity.paired(this);
+        Where best = null;
+        String said = "";
+        for (String h : heard) {
+            Where w = Where.find(h, name == null ? "laptop" : name);
+            if (w != null && (best == null || w.sure && !best.sure)) { best = w; said = h; }
+        }
+        if (best == null) return heard;
+        if (best.device == Where.Device.PHONE) return java.util.Collections.singletonList(best.text);
+        if (name == null && !best.sure) return heard;
+        if (name == null) { overlay.say("No laptop is paired yet. Say “pair my laptop”"); return null; }
+        if (guarded()) { overlay.say("Unlock the phone first"); return null; }
+        final String text = best.text, whole = said;
+        if (best.sure) { toLaptop(name, text, whole); return null; }
+        if (inSteps) return heard;
+        asker.confirm("On " + name + "?", "“" + q(text) + "”", "Yes", () -> toLaptop(name, text, whole), null, "Nothing done");
+        return null;
+    }
+
+    private void toLaptop(String name, String text, String said) {
+        if (!inSteps) brainWaiting = null;         // the newest request counts
+        if (!inSteps && !inList) { keepWindow(); lastDone = said; lastMeant = clean(said); remember(said); }
+        tell(name, text, false, false);
+    }
+
+    private static boolean isThere(List<String> heard) { return heard != null && !heard.isEmpty() && (heard.get(0).startsWith(FREE) || heard.get(0).startsWith(NAMED)); }
+
+    /** Said without "Talkpoint", for the laptop. What this phone is doing, asking or remembering isn't touched by it. */
+    private void there(String marked) {
+        boolean free = marked.startsWith(FREE);
+        String name = LaptopActivity.paired(this);
+        errorsInARow = 0;
+        silentRuns = 0;
+        if (name != null && guarded()) overlay.say("Unlock the phone first");
+        else if (name != null) tell(name, marked.substring((free ? FREE : NAMED).length()), free, true);
+        overlay.setEar(earNow());
+    }
+
+    private volatile long goneAt;                  // when it last turned out that the laptop isn't there
+
+    /** free: nobody named a device, so it may have been talk in the room. unnamed: "Talkpoint" wasn't said. */
+    private void tell(String name, String text, boolean free, boolean unnamed) {
+        Log.i(TAG, "for the laptop: " + l(text));
+        if (TestRun.active(this)) { TestRun.ledger(this, "laptop", text); overlay.say("Test: not telling " + name + " to " + text); return; }
+        if (!free) overlay.say(name + ": " + text + "…");
+        final long at = SystemClock.uptimeMillis();
+        cable.execute(() -> {
+            long t0 = SystemClock.uptimeMillis();
+            if (unnamed && at < goneAt) return;                          // it was said before that was known, and the phone has said so
+            if (t0 - at > LATE_MS) { main.post(() -> overlay.say(name + " was busy, so it didn't “" + q(text) + "”")); return; }
+            String s;
+            boolean done = false, hide = false;
+            Laptop laptop = LaptopActivity.laptop(this);
+            try {
+                Laptop.Answer a = laptop.run(text, free);
+                done = a.done;
+                s = name + ": " + a.say;
+                hide = free && !done && !text.matches("(?:open|launch) (?!the |my ).+");      // "go to the doctor": nobody meant the laptop
+                LaptopActivity.keep(this, laptop);
+            } catch (java.io.IOException e) {
+                if (laptop.absent(e)) goneAt = SystemClock.uptimeMillis();
+                s = free && laptop.absent(e) ? name + " doesn't answer. For this phone, say “Talkpoint” first" : e.getMessage();
+            }
+            Log.i(TAG, "the laptop took " + (SystemClock.uptimeMillis() - t0) + " ms" + (laptop.via().isEmpty() ? ", no answer" : " over " + laptop.via()));
+            final String r = s;
+            final boolean felt = unnamed && done, away = hide;
+            main.post(() -> { if (away) overlay.hideWords(); else overlay.say(r); if (felt) Buzz.done(this); });
+        });
+    }
+
     private void handle(List<String> alternatives) {
+        // [feature: laptop] What's said while a question is open belongs to that question first.
+        boolean asked = !inSteps && (asker.open() || pending != null || actions.naming() || ultra.waiting() || picker.asksWho());
+        if (!asked && (alternatives = laptopSaid(alternatives)) == null) return;
         if (!sleeping && !inSteps && !inList && pickSaid(alternatives)) return;                      // [feature: select several]
         if (!sleeping && !inSteps && !inList && furtherStops(alternatives)) return;                  // [feature: further down]
         if (!sleeping && !inSteps && !inList && remoteSaid(alternatives)) return;                    // [feature: tv and fan remote]
@@ -5740,6 +6016,7 @@ public class TalkService extends AccessibilityService {
         if (!sleeping && !inSteps && numberAnswer(alternatives.get(0))) return;                  // [feature: numbers heard better]
         if (!inSteps) brainWaiting = null;         // the newest request counts, not one the AI was still waking up for
         if (!sleeping && !inSteps && (answerPending(alternatives.get(0)) || asker.answer(alternatives.get(0)))) return;
+        if (asked && (alternatives = laptopSaid(alternatives)) == null) return;                  // [feature: laptop] a new request instead of an answer
         boolean named = byName;
         byName = false;
         if (!sleeping && !inSteps && writer.lessonHeard(alternatives.get(0))) return;                 // [feature: keep typing]
@@ -5800,6 +6077,7 @@ public class TalkService extends AccessibilityService {
 
     private static String clean(String s) {
         String t = Fuzzy.normalize(s);
+        t = t.replaceAll("(?<!open |launch |start )\\bpoint ?talk\\b", "talkpoint");                  // the rules know it by its first name
         t = t.replaceAll("^(please |can you |could you |ok |okay |hey talkpoint |talkpoint )+", "");
         t = t.replaceAll("( please| now| for me)+$", "");
         t = t.trim();
@@ -5959,7 +6237,7 @@ public class TalkService extends AccessibilityService {
         }
 
         // [feature: nearly a command] "crawl down", "do home"
-        String near = Nearly.command(t);
+        String near = near(t);
         if (near != null && !inSteps) {
             Log.i(TAG, "nearly a command: '" + l(t) + "' -> " + near);
             handle(java.util.Collections.singletonList(near));
@@ -6027,19 +6305,26 @@ public class TalkService extends AccessibilityService {
 
     interface Visitor { void visit(AccessibilityNodeInfo n, Rect b); }
 
+    /** So many things, and so long: each one is a question to the app in front, and meanwhile Talkpoint does nothing else. A page with thousands of buttons in one row kept it busy for 95 seconds on the emulator. */
+    private static final int WALK_MOST = 4000;
+    private static final long WALK_MS = 3000;
+
     void walk(Visitor v) {
         Rect scr = screen();
-        int[] budget = {4000};
-        for (AccessibilityNodeInfo r : roots()) walk(r, v, scr, 0, budget);
+        int[] budget = {WALK_MOST};
+        long end = SystemClock.uptimeMillis() + WALK_MS;
+        for (AccessibilityNodeInfo r : roots()) walk(r, v, scr, 0, budget, end);
+        if (budget[0] <= 0) Log.i(TAG, "too much on this page, so not all of it was looked at");
     }
 
-    private void walk(AccessibilityNodeInfo n, Visitor v, Rect scr, int depth, int[] budget) {
+    private void walk(AccessibilityNodeInfo n, Visitor v, Rect scr, int depth, int[] budget, long end) {
         if (n == null || depth > 60 || budget[0]-- <= 0) return;
+        if ((budget[0] & 15) == 0 && SystemClock.uptimeMillis() > end) { budget[0] = 0; return; }
         if (!n.isVisibleToUser()) return;
         Rect b = new Rect();
         n.getBoundsInScreen(b);
         if (!b.isEmpty() && Rect.intersects(b, scr)) v.visit(n, b);
-        for (int i = 0; i < n.getChildCount(); i++) walk(n.getChild(i), v, scr, depth + 1, budget);
+        for (int i = 0, all = n.getChildCount(); i < all && budget[0] > 0; i++) walk(n.getChild(i), v, scr, depth + 1, budget, end);
     }
 
     static String ownLabel(AccessibilityNodeInfo n) {
@@ -6047,8 +6332,9 @@ public class TalkService extends AccessibilityService {
         if (s == null || s.length() == 0) s = n.getContentDescription();
         if ((s == null || s.length() == 0) && Build.VERSION.SDK_INT >= 26) s = n.getHintText();
         if ((s == null || s.length() == 0) && Build.VERSION.SDK_INT >= 28) s = n.getTooltipText();
-        return s == null ? "" : s.toString();
+        return s == null ? "" : s.length() > LONG_LABEL ? s.subSequence(0, LONG_LABEL).toString() : s.toString();
     }
+    private static final int LONG_LABEL = 1000;                  // nobody says the name of something longer than that, and every command compares with all of them
 
     static boolean actionable(AccessibilityNodeInfo n) {
         return n.isClickable() || n.isLongClickable() || n.isEditable() || n.isCheckable();
@@ -6179,7 +6465,7 @@ public class TalkService extends AccessibilityService {
                 if (s > 0 && SENSES.matcher(Fuzzy.normalize(label)).find()) s -= 0.35;
             } else if (n.isClickable() && b.width() < 0.45 * scr.width()) {
                 label = Icons.fromId(n.getViewIdResourceName());
-                if (label.isEmpty() || !wordless(n, 0)) return;
+                if (label.isEmpty() || !wordless(n, 0, new int[] {150})) return;
                 s = named(said, label) - 0.03;
                 for (int i = 0; i < means.size(); i++) s = Math.max(s, (SENSES.matcher(label).find() ? 0 : Icons.fits(means.get(i), label)) - 0.05 - 0.02 * i);
             }
@@ -6202,10 +6488,10 @@ public class TalkService extends AccessibilityService {
     }
 
     /** No name on it or inside it. */
-    private static boolean wordless(AccessibilityNodeInfo n, int depth) {
+    private static boolean wordless(AccessibilityNodeInfo n, int depth, int[] left) {
         if (n == null || depth > 4) return true;
-        if (!ownLabel(n).isEmpty()) return false;
-        for (int i = 0; i < n.getChildCount(); i++) if (!wordless(n.getChild(i), depth + 1)) return false;
+        if (left[0]-- <= 0 || !ownLabel(n).isEmpty()) return false;
+        for (int i = 0; i < n.getChildCount(); i++) if (!wordless(n.getChild(i), depth + 1, left)) return false;
         return true;
     }
 

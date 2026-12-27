@@ -76,7 +76,7 @@ public class MicService extends Service {
         Notification.Builder b = new Notification.Builder(c, CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_btn_speak_now)
                 .setContentTitle(silent ? "Everything is silent" : exam ? "Exam mode until " + TalkService.clockText(end) : end > 0 ? "Class mode until " + TalkService.clockText(end) : paused ? "Talkpoint is paused" : "Talkpoint is listening")
-                .setContentText(silent ? "Sound and microphone are off. “Put it back” undoes it" : exam ? "No microphone, calls, alarms or sounds" : paused ? "The microphone is off. Tap Resume to use it again" : "Say “help” for commands, or “turn off Talkpoint” to stop it")
+                .setContentText(silent ? "Sound and microphone are off. “Put it back” undoes it" : exam ? "No microphone, calls, alarms or sounds" : paused ? "The microphone is off. Tap Resume to use it again" : "Say “Talkpoint, help” for commands, or “turn off Talkpoint” to stop it")
                 .setContentIntent(open)
                 .addAction(new Notification.Action.Builder(null, silent ? "Put it back" : exam ? "End exam mode" : paused ? "Resume" : "Pause microphone",
                         PendingIntent.getBroadcast(c, 2,

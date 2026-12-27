@@ -43,7 +43,7 @@ public class RecordingsActivity extends Page {
     }
 
     @Override void fill() {
-        add(text("Recorded actions", 28, INK, true), 0);
+        title("Recorded actions");
         add(text("Say “record action”, do something once, then say “stop recording” and give it a name. “Commit” and that name does it all again.", 16, INK, false), 8);
         add(text("While it records there's a thin red frame and a red mark at the top, and the page follows a moment after your finger. Hold the red mark for a moment to stop by hand. "
                 + "Passwords are never kept, and nothing is recorded in banking and payment apps.", 15, GRAPHITE, false), 8);

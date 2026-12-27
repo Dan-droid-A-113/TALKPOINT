@@ -144,7 +144,7 @@ final class Needle {
         try (InputStream in = c.getAssets().open(toolsOf(c, m)); OutputStream out = new FileOutputStream(tools)) { copy(in, out); }
         IOException last = null;
         for (int round = 0; round < 3; round++) {
-            port = 20000 + new java.util.Random().nextInt(20000);
+            port = freePort();
             Process p = new ProcessBuilder(program(c).getPath(), "--model", m.getPath(), "--tools", tools.getPath(), "--threads", "4", "--max", "384", "--serve", "--port", String.valueOf(port))
                     .directory(c.getFilesDir()).redirectErrorStream(true).start();
             StringBuilder said = new StringBuilder();
@@ -163,12 +163,19 @@ final class Needle {
                     try { said.wait(150); } catch (InterruptedException e) { break; }
                 }
             }
+            // Somebody answers there, but its own words haven't come yet. If it was another app, ours finds the place taken and ends.
+            if (up && said.indexOf("serving on") < 0) SystemClock.sleep(300);
             if (up && p.isAlive()) { program = p; state = "ready"; Log.i(TalkService.TAG, "Needle awake"); return; }
             p.destroy();
             last = new IOException(said.length() == 0 ? "it didn't start" : said.toString().trim());
         }
         state = "failed: " + last.getMessage();
         throw last;
+    }
+
+    /** Android picks one that's free, so no other app can already be waiting there to answer in its place. */
+    private static int freePort() throws IOException {
+        try (java.net.ServerSocket s = new java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"))) { return s.getLocalPort(); }
     }
 
     private static boolean answers(int port) {

@@ -47,7 +47,7 @@ final class UpdateInfo {
             }
         } catch (NumberFormatException e) { return null; }
         boolean trusted = false;
-        for (String f : from) trusted |= u.apk.startsWith(f) && !u.apk.contains("..");
+        for (String f : from) trusted |= u.apk.startsWith(f) && u.apk.matches("https://[A-Za-z0-9/._-]+") && !u.apk.contains("..");         // no "%2e%2e" either
         boolean fine = u.code > 0 && u.name.matches("\\d+(\\.\\d+){1,3}") && trusted && u.sha256.matches("[0-9a-f]{64}")
                 && u.size > 100_000 && u.size < 600_000_000L;
         return fine ? u : null;

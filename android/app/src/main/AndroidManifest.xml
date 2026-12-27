@@ -3,6 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- [feature: media filter] to know what the phone itself is playing, so it can be told from a voice -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
     <!-- "call Dad" makes the call, after asking on screen. -->
     <uses-permission android:name="android.permission.CALL_PHONE" />
@@ -110,8 +112,17 @@
         <activity
             android:name=".ControlsActivity"
             android:exported="false"
-            android:launchMode="singleTop"
             android:label="Controls" />
+
+        <!-- [feature: controls page] The tools behind Controls, one on each page. -->
+        <activity android:name=".ToolsActivity" android:exported="false" android:launchMode="singleTop" android:label="Tools" />
+
+        <!-- [feature: laptop] -->
+        <activity
+            android:name=".LaptopActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:label="Laptop" />
 
         <!-- [feature: ultra mode] -->
         <activity

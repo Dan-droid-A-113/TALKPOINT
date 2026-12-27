@@ -41,4 +41,10 @@ final class Guard {
         if (shortOne && ASK.matcher(l).matches() || i.matches(".*[:/_](send|send_message_button|send_button|fab_send|post|publish|delete|block|call|voice_call|video_call|submit)(_.*)?$")) return Say.ASK;
         return Say.GO;
     }
+
+    /** The same for a button that wasn't named by the person but found or chosen: what stands on it in another script, or in letters that only look like ours, can't be judged here. So that's asked about. */
+    static Say chosen(String label, String id) {
+        Say s = press(label, id);
+        return s == Say.GO && label != null && label.codePoints().anyMatch(c -> Character.isLetter(c) && Character.UnicodeScript.of(c) != Character.UnicodeScript.LATIN) ? Say.ASK : s;
+    }
 }

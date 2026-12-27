@@ -1,9 +1,12 @@
 WHAT TALKPOINT USES FROM OTHERS
 
-1. The letters: Google Sans (app/src/main/assets/letters.ttf, cut down to Latin letters)
-https://github.com/googlefonts/googlesans
+1. The letters: Geist (app/src/main/assets/letters.ttf, cut down to Latin letters), and
+Doto for the large words out of dots (app/src/main/assets/dots.ttf, cut down too, one weight)
+https://github.com/vercel/geist-font
+https://github.com/oliverlalan/Doto
 
-Copyright 2025 The Google Sans Project Authors (https://github.com/googlefonts/googlesans)
+Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font.git)
+Copyright 2024 The Doto Project Authors (https://github.com/oliverlalan/Doto)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

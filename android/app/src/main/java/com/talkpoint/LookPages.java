@@ -49,6 +49,7 @@ final class LookPages {
         if (page.equals("rows")) return rows(a);                                    // [feature: further down]
         if (page.equals("web")) return web(a);                                      // [feature: further down]
         if (page.equals("webtaps")) return webTaps(a);                              // [feature: web taps]
+        if (page.equals("say")) return MediaTest.page(a);                           // [feature: media filter]
         return new View(a) {
             final float d = getResources().getDisplayMetrics().density;
             final boolean dark = page.equals("dark"), game = page.equals("buttons");

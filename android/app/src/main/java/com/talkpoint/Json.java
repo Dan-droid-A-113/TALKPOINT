@@ -8,8 +8,11 @@ import java.util.Map;
 /** Just enough JSON to talk to a model: maps, lists, text, numbers, true, false and null. Plain Java. */
 final class Json {
 
+    /** So deep and no deeper: an answer that's nothing but thousands of brackets would end the app. And so many places are tried for a beginning. */
+    private static final int DEEPEST = 60, TRIES = 200;
+
     private final String s;
-    private int i;
+    private int i, deep;
 
     private Json(String s) { this.s = s; }
 
@@ -25,7 +28,8 @@ final class Json {
     /** The first whole {…} in a text that may have other words around it, or null. */
     @SuppressWarnings("unchecked")
     static Map<String, Object> firstObject(String text) {
-        for (int at = text.indexOf('{'); at >= 0; at = text.indexOf('{', at + 1)) {
+        int tries = 0;
+        for (int at = text.indexOf('{'); at >= 0 && tries++ < TRIES; at = text.indexOf('{', at + 1)) {
             Json j = new Json(text);
             j.i = at;
             try { Object v = j.value(); if (v instanceof Map) return (Map<String, Object>) v; } catch (IllegalArgumentException ignored) {}
@@ -88,6 +92,11 @@ final class Json {
     private void space() { while (i < s.length() && Character.isWhitespace(s.charAt(i))) i++; }
 
     private Object value() {
+        if (++deep > DEEPEST) throw bad("too deep");
+        try { return inside(); } finally { deep--; }
+    }
+
+    private Object inside() {
         space();
         if (i >= s.length()) throw bad("nothing");
         char c = s.charAt(i);

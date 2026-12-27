@@ -88,6 +88,19 @@ stop the music => MEDIA app=pause
 next song => MEDIA app=next
 skip this song => MEDIA app=next
 previous song => MEDIA app=previous
+next reel => MEDIA text=reel app=next
+next real => MEDIA text=reel app=next
+skip this reel => MEDIA text=reel app=next
+go to the next short => MEDIA text=reel app=next
+previous reel => MEDIA text=reel app=previous
+pause the reel => MEDIA app=pause
+stop this real => MEDIA app=pause
+play the reel => MEDIA app=play
+resume the reel => MEDIA app=play
+play real slim shady => PLAY text=real slim shady app=youtube
+next video => MEDIA app=next
+next year => null
+the next wheel is broken => null
 navigate to connaught place => NAVIGATE text=connaught place app=d
 take me to the airport => NAVIGATE text=the airport app=d
 directions to MG Road => NAVIGATE text=MG Road app=d
@@ -288,6 +301,12 @@ ringtone volume to 50% => VOLUME who=ringtone n=50
 ring volume down by 5% => VOLUME who=ringtone text=5 app=down
 ring tone volume full => VOLUME who=ringtone n=100
 make the ringtone a bit quieter => VOLUME who=ringtone text=5 app=down
+ringtone down by 10% => VOLUME who=ringtone text=10 app=down
+increase the ringtone by 10 percent => VOLUME who=ringtone text=10 app=up
+notifications to 30% => VOLUME who=notification n=30
+set the alarm to 80% => VOLUME who=alarm n=80
+set the alarm to 8 => null
+ringtone up => VOLUME who=ringtone app=up
 increase call volume by 10% => VOLUME who=call text=10 app=up
 turn up the call volume => VOLUME who=call app=up
 media volume 30% => VOLUME who=media n=30
@@ -611,3 +630,7 @@ scroll down to contact us => BELOW text=contact us app=show
 scroll down until you see submit and tap it => BELOW text=submit app=tap
 look further down => BELOW
 open whatsapp and scroll down => STEPS steps=[open whatsapp, scroll down]
+turn off the media filter => FEATURE text=media filter on=false
+turn on the media filter => FEATURE text=media filter on=true
+disable the music filter => FEATURE text=media filter on=false
+stop listening to the music => FEATURE text=media filter on=true
