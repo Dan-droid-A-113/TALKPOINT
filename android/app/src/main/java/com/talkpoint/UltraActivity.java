@@ -37,8 +37,8 @@ public class UltraActivity extends Page {
     @Override protected void onPause() { tick.removeCallbacks(second); super.onPause(); }
 
     @Override void fill() {
-        title("Ultra mode");
-        add(text("Give it one whole task. It makes a plan and does it step by step. Say “ultra” and then the task, or type it here. "
+        title("Task mode");
+        add(text("Give it one whole task. It makes a plan and does it step by step. Say “task mode” and then the task, or type it here. "
                 + "Before anything is sent, it shows you what and to whom, and waits for your yes. “Stop” ends it at any point.", 15, GRAPHITE, false), 6);
         task = box("find the latest message in Unofficial and forward it to Varun", typed, false);
         task.setMinLines(2);
@@ -72,7 +72,7 @@ public class UltraActivity extends Page {
     private void go() {
         String t = task();
         if (t.isEmpty()) { toast("Type a task first"); return; }
-        if (!Features.on(this, Features.ULTRA)) { toast("Ultra mode is switched off in Controls"); return; }
+        if (!Features.on(this, Features.ULTRA)) { toast("Task mode is switched off in Controls"); return; }
         if (TalkService.ultraBusy()) { TalkService.ultraStop(); return; }
         if (!TalkService.ultraTask(t)) toast("Turn on Talkpoint first");
     }

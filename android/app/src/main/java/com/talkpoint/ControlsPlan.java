@@ -92,8 +92,9 @@ final class ControlsPlan {
                     r("kill", "Kill button", "One tap at the top left turns Talkpoint off"),
                     r("pocket", "Pocket guard", "Ignores its name in a dark pocket")),
                     "panic", "I'm in class until 2 pm"),
-            new Group("ai", "Ultra mode and the AI", "“Find the latest message and forward it”", rows(
-                    r("ultra", "Ultra mode", "One whole task, done step by step"),
+            new Group("ai", "Task mode and the AI", "“Find the latest message and forward it”", rows(
+                    r("@ultra", "Ultra mode", "Off: listens only after holding power"),
+                    r("ultra", "Task mode", "One whole task, done step by step"),
                     r("ai", "AI helper", "Only wakes when no rule fits")),
                     "download AI model"),
             new Group("tools", "Tools", "Try a sentence, what went wrong, backup", rows(),

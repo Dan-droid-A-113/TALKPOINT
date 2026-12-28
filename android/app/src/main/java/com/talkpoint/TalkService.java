@@ -157,6 +157,7 @@ public class TalkService extends AccessibilityService {
         if (panicked(this)) return "everything silenced";
         if (classEnds(this) > 0) return (examOn(this) ? "exam" : "class") + " until " + clockText(classEnds(this));
         if (paused(this)) return "paused";
+        if (waitsForButton(this)) return "button only";             // [feature: button only]
         return screenOff && !getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_SCREEN_OFF, false) ? "screen off" : "";
     }
 
@@ -183,6 +184,7 @@ public class TalkService extends AccessibilityService {
     private final BroadcastReceiver pauseReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent in) {
             if (ACTION_SILENCE.equals(in.getAction())) panic("notification");
+            else if (buttonOnly(TalkService.this) && !paused(TalkService.this) && classEnds(TalkService.this) == 0) setUltra(TalkService.this, true);        // [feature: button only]
             else if (resting(TalkService.this)) endRest(TalkService.this); else setPaused(TalkService.this, true);
         }
     };
@@ -286,7 +288,7 @@ public class TalkService extends AccessibilityService {
     /** The microphone went off or came back. */
     private void micChanged(String say) {
         String off = offBecause();
-        if (!off.isEmpty()) { MicLog.off(this, off); if (!off.equals("screen off")) tellWhenBack = true; }
+        if (!off.isEmpty()) { MicLog.off(this, off); if (!off.equals("screen off") && !off.equals("button only")) tellWhenBack = true; }
         heardUntil = SystemClock.uptimeMillis();
         boolean back = off.isEmpty() && tellWhenBack;
         if (back) tellWhenBack = false;
@@ -960,6 +962,7 @@ public class TalkService extends AccessibilityService {
         Log.i(TAG, "called with the button");
         overlay.turn();
         if (TestRun.active(this)) { overlay.say("Yes?"); return; }
+        if (buttonOnly(this) && !paused(this) && classEnds(this) == 0) buttonOpen();             // [feature: button only]
         if (resting(this)) { asker.confirm("Turn the microphone on?", "It's off (" + offBecause() + ")", "Turn on", () -> endRest(this), null, "It stays off"); return; }
         if (SystemClock.uptimeMillis() < speakingUntil) stopSpeaking();
         sleeping = false;
@@ -2486,6 +2489,7 @@ public class TalkService extends AccessibilityService {
     /** Acts on what was said, then starts listening again. */
     private void deliver(List<String> heard) {
         inPassword = writer.secret();
+        if (buttonOnly(this)) buttonUntil = Math.max(buttonUntil, SystemClock.uptimeMillis() + WINDOW_MS);          // [feature: button only]
         Log.i(TAG, "deliver " + l(heard) + " sleeping=" + sleeping + " busy=" + busy
                 + (partialAt > 0 ? " wordsChanged=" + (SystemClock.uptimeMillis() - partialAt) + "ms ago" : ""));
         main.removeCallbacks(watchdog);
@@ -3290,7 +3294,7 @@ public class TalkService extends AccessibilityService {
         Script p = NeedleCalls.script(calls);
         String wrong = p.steps.isEmpty() ? p.no : p.wrong(said);
         if (wrong != null) { Log.i(TAG, "AI plan rejected: " + Private.of(wrong)); aiMissed(said); return; }
-        if (!Features.on(this, Features.ULTRA)) { overlay.say("That's more than one thing. Turn on ultra mode in Controls, or say them one by one"); return; }
+        if (!Features.on(this, Features.ULTRA)) { overlay.say("That's more than one thing. Turn on task mode in Controls, or say them one by one"); return; }
         ultra.carryOut(said, p, "Talkpoint's own AI");
     }
 
@@ -4170,7 +4174,68 @@ public class TalkService extends AccessibilityService {
     }
 
     /** Paused by hand or for class. */
-    static boolean resting(Context c) { return paused(c) || classEnds(c) > 0; }
+    static boolean resting(Context c) { return paused(c) || classEnds(c) > 0 || waitsForButton(c); }
+
+    // [feature: button only] ----------------------------------------------------------------
+    // "Ultra mode" is always listening. Off, the microphone only opens for a moment when the phone's assistant is called (power button held).
+    static final String PREF_ULTRA = "ultra_always";
+    private static volatile long buttonUntil;
+    private static final Pattern ULTRA_SWITCH = Pattern.compile("^(?:please )?(turn on|switch on|enable|start|turn off|switch off|disable|stop|end|exit|leave) (?:the )?(?:ultra|altra|ulta|alter|outra) ?(?:mode|mood|mod)(?: please)?$|^(?:the )?ultra ?mode (on|off)$");
+
+    static boolean buttonOnly(Context c) { return !c.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_ULTRA, true); }
+    static boolean waitsForButton(Context c) { return buttonOnly(c) && SystemClock.uptimeMillis() >= buttonUntil; }
+
+    static void setUltra(Context c, boolean on) {
+        c.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(PREF_ULTRA, on).apply();
+        buttonUntil = 0;
+        restCheckedAt = 0;
+        MicService.refresh(c);
+        final TalkService t = self;
+        if (t != null) t.main.post(() -> { Log.i(TAG, "ultra mode " + (on ? "on: always listening" : "off: only with the button")); t.restChanged(); });
+    }
+
+    /** The button was held: it listens until a command is done and nothing has been said for a few seconds. */
+    private void buttonOpen() {
+        buttonUntil = SystemClock.uptimeMillis() + 12_000;
+        restCheckedAt = 0;
+        restChanged();
+        main.removeCallbacks(buttonOver);
+        main.postDelayed(buttonOver, 1000);
+    }
+
+    private final Runnable buttonOver = new Runnable() {
+        @Override public void run() {
+            if (!buttonOnly(TalkService.this)) return;
+            long now = SystemClock.uptimeMillis();
+            if (underWay() || writer.typing() || actions.naming() || ultra.waiting() || !partial.isEmpty() || now < windowUntil) buttonUntil = Math.max(buttonUntil, now + 4_000);
+            if (now < buttonUntil) { main.postDelayed(this, 1000); return; }
+            Log.i(TAG, "button: the microphone is off again");
+            MicService.refresh(TalkService.this);
+            restChanged();
+        }
+    };
+
+    private boolean ultraSwitch(List<String> heard) {
+        if (ultra.busy() || ultra.waiting()) return false;
+        for (String h : heard) {
+            Matcher m = ULTRA_SWITCH.matcher(Fuzzy.normalize(h));
+            if (!m.matches()) continue;
+            String w = m.group(1) != null ? m.group(1) : m.group(2);
+            ultraMode(w.matches("turn on|switch on|enable|start|on"));
+            return true;
+        }
+        return false;
+    }
+
+    private void ultraMode(boolean on) {
+        if (!on && !AssistActivity.chosen(this)) { overlay.say("First choose Talkpoint as the digital assistant here, so the power button can call it"); AssistActivity.choose(this); return; }
+        if (on == !buttonOnly(this)) { overlay.say(on ? "Ultra mode is on already: always listening" : "Ultra mode is off already. Hold the power button to talk"); return; }
+        if (on) { setUltra(this, true); overlay.say("Ultra mode: always listening"); return; }
+        overlay.say("Ultra mode is off. Hold the power button to talk");
+        main.postDelayed(() -> setUltra(this, false), 2500);
+    }
+    // ------------------------------------------------------------------ end of button only
+
 
     static String clockText(long at) { return new java.text.SimpleDateFormat("h:mm a", Locale.ENGLISH).format(new java.util.Date(at)); }
 
@@ -4316,7 +4381,7 @@ public class TalkService extends AccessibilityService {
         MicService.refresh(this);
         long end = classEnds(this);
         Log.i(TAG, now ? "resting until " + (end > 0 ? clockText(end) : "resumed") : "rest is over");
-        micChanged(now ? (end > 0 ? (examOn(this) ? "Exam" : "Class") + " mode until " + clockText(end) : "Microphone paused. Resume from the notification") : "Listening again");
+        micChanged(now ? (end > 0 ? (examOn(this) ? "Exam" : "Class") + " mode until " + clockText(end) : buttonOnly(this) ? "" : "Microphone paused. Resume from the notification") : buttonOnly(this) ? "" : "Listening again");
     }
 
     // ---------------------------------------------------------------- undo and history
@@ -6009,6 +6074,7 @@ public class TalkService extends AccessibilityService {
         }
         if (!sleeping && !inSteps && !inList && learnedSaid(alternatives.get(0))) return;       // [feature: learned words]
         if (!sleeping && !inSteps && !inList && pending == null && !writer.typing() && glassSaid(alternatives.get(0))) return;      // [feature: glass island]
+        if (!inSteps && !inList && pending == null && !writer.typing() && ultraSwitch(alternatives)) return;          // [feature: button only]
         if (!sleeping && !inSteps && !inList && pending == null && !writer.typing() && ultraSaid(alternatives)) return;          // [feature: ultra mode]
         if (!sleeping && !inSteps && pending == null && CALL_NOW.matcher(Fuzzy.normalize(alternatives.get(0))).matches()) { callNow(); return; }
         if (!sleeping && !inSteps && SystemClock.uptimeMillis() < speakingUntil && OneShot.STOP.matcher(Fuzzy.normalize(alternatives.get(0))).matches()) { stopSpeaking(); return; }

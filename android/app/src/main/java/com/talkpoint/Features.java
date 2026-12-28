@@ -51,7 +51,7 @@ final class Features {
             {GLASS, "See through the glass", "The page behind the glass is seen through it. Off: something plain is behind the words", "glass|blur|frosted glass|frost|see through"},
             {MOVES, "Soft movement", "The glass grows and shrinks softly, even when the phone's own animations are off. Off: it does as the phone does", "island moves|island motion|island movement|island animations?|motion|movement|animations?|moving island"},
             {TOUCH, "Touch the words at the top", "Swipe up to stop and hide them, tap to put them away, hold for silence", "touch|swipe"},
-            {ULTRA, "Ultra mode", "One whole task, planned and done step by step", "ultra|ultra mode|task mode"},
+            {ULTRA, "Task mode", "One whole task, planned and done step by step", "task mode|whole tasks|tasks"},
             {NUMBERS, "Number mode", "Numbers stay on and follow you to every new screen", "number mode|numbers mode|numbers"},
             {OWNMIC, "Own microphone", "Hears quiet speech, and never misses the first word after a command. Android 13 and later", "own microphone|own mic|quiet speech|hearing"},
             {REST, "Rest in silence", "While nobody speaks, the phone's recognizer rests, which saves battery. Talkpoint's own microphone stays awake and wakes it at the first sound. Android 13 and later", "rest|resting|rest in silence|resting in silence|rests in silence"},          // [feature: rests in silence]

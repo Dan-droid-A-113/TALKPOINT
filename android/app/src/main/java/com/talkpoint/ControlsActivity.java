@@ -93,6 +93,7 @@ public class ControlsActivity extends Page {
             case "@askcall": return prefs().getBoolean(Asker.PREF_ASK_CALL, true);
             case "@beep": return prefs().getBoolean(TalkService.PREF_READY_BEEP, true);
             case "@quiet": return prefs().getBoolean(TalkService.PREF_QUIET, false);
+            case "@ultra": return !TalkService.buttonOnly(this);                                   // [feature: button only]
             case "@bare": return prefs().getBoolean(TalkService.PREF_NAME_DECIDES, true);          // [feature: laptop]
             case Features.EAR: return Whistle.there(this) && Features.on(this, id);
             default: return Features.on(this, id);
@@ -103,6 +104,7 @@ public class ControlsActivity extends Page {
         String pref = null;
         switch (id) {
             case "@mic": if (!TalkService.isOn()) startActivity(new Intent(this, MainActivity.class)); else TalkService.setPaused(this, !yes); break;
+            case "@ultra": if (!yes && !AssistActivity.chosen(this)) { android.widget.Toast.makeText(this, "Choose Talkpoint as the digital assistant first, so the power button calls it", android.widget.Toast.LENGTH_LONG).show(); AssistActivity.choose(this); } else TalkService.setUltra(this, yes); main.postDelayed(this::build, 400); break;          // [feature: button only]
             case "@hush": TalkService.silence(yes); main.postDelayed(this::build, 700); break;
             case "@voicelock": startActivity(new Intent(this, VoiceActivity.class)); break;
             case "@indian": pref = TalkService.PREF_INDIAN; break;
@@ -138,14 +140,14 @@ public class ControlsActivity extends Page {
         return n == g.rows.length ? "All on" : n + " of " + g.rows.length + " on";
     }
 
-    private Look.State now() { return !TalkService.isOn() || TalkService.paused(this) ? Look.State.OFF : TalkService.asleep() ? Look.State.SLEEPS : Look.State.LISTENS; }
+    private Look.State now() { return !TalkService.isOn() || TalkService.paused(this) ? Look.State.OFF : TalkService.asleep() || TalkService.waitsForButton(this) ? Look.State.SLEEPS : Look.State.LISTENS; }
 
     /** What's going on may change while the page is open: "go to sleep" works here too. */
     private void state() {
         if (eye == null) return;
         Look.State s = now();
         eye.show(s);
-        String w = !TalkService.isOn() ? "OFF" : s == Look.State.OFF ? "MIC OFF" : s == Look.State.SLEEPS ? "ASLEEP" : "LISTENING";
+        String w = !TalkService.isOn() ? "OFF" : s == Look.State.OFF ? "MIC OFF" : s == Look.State.SLEEPS ? TalkService.buttonOnly(this) ? "HOLD POWER" : "ASLEEP" : "LISTENING";
         if (!w.contentEquals(word.getText())) {
             word.setText(w);
             under.setText(!TalkService.isOn() ? "Tap to set it up" : s == Look.State.OFF ? "Tap for microphone on" : s == Look.State.SLEEPS ? "Say “wake up”" : "Tap for microphone off");
@@ -355,7 +357,7 @@ public class ControlsActivity extends Page {
         page.addView(s, sp);
         slider(s, "The glass at the top");
 
-        pills(pill("ai", "Ultra mode", "", "One whole task", null, () -> startActivity(new Intent(this, UltraActivity.class))),
+        pills(pill("ai", "Ultra mode", "Always listening", "Hold power to talk", "@ultra", null),
                 pill("again", "Recorded actions", "", "Say “commit”", null, () -> startActivity(new Intent(this, RecordingsActivity.class))));
         // [feature: laptop]
         final String laptop = LaptopActivity.paired(this);
@@ -411,7 +413,7 @@ public class ControlsActivity extends Page {
                 put(x, button(on("@hush") ? "Put everything back" : "Silence everything", v -> set("@hush", !on("@hush"))), 10);
                 break;
             case "ai":
-                more(x, "Open ultra mode", UltraActivity.class, "");
+                more(x, "Open task mode", UltraActivity.class, "");
                 more(x, "Choose an AI model", ModelsActivity.class, "");
                 final long cache = TalkService.aiCacheBytes(this);
                 if (cache > 1_000_000) {
